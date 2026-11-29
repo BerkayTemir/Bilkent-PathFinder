@@ -8,6 +8,9 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
+import service.AuthService;
+import service.CourseService;
+import service.FriendRequestService;
 
 public class LogoutController {
     @FXML
@@ -17,7 +20,14 @@ public class LogoutController {
         Stage stage = (Stage) currentScene.getWindow();
 
         Parent loginView = FXMLLoader.load(getClass().getResource("/LoginView.fxml"));
-        stage.setScene(new Scene(loginView, currentScene.getWidth(), currentScene.getHeight()));
+        Object auth = currentScene.getProperties().remove(AuthService.class);
+        if (auth instanceof AuthService authService) {
+            authService.clearSession();
+        }
+        currentScene.getProperties().remove(CourseService.class);
+        currentScene.getProperties().remove(FriendRequestService.class);
+        currentScene.setRoot(loginView);
+        stage.setTitle("Bilkent Pathfinder - Login");
         
     }
 }

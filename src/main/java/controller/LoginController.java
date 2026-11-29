@@ -9,6 +9,7 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 import service.AuthService;
+import service.CourseService;
 import service.FriendRequestService;
 
 public class LoginController {
@@ -50,9 +51,13 @@ public class LoginController {
                 FriendRequestService.class,
                 authService.createFriendRequestService()
             );
+            scene.getProperties().put(AuthService.class, authService);
+            scene.getProperties().put(CourseService.class, authService.createCourseService());
             scene.setRoot(homePage);
             Stage stage = (Stage) scene.getWindow();
             stage.setTitle("Bilkent Pathfinder - Navigation");
+            stage.setWidth(Math.max(stage.getWidth(), 900));
+            stage.setHeight(Math.max(stage.getHeight(), 650));
 
         } catch (Exception e) {
             messageLabel.setText("An error occurred!");

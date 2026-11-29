@@ -2,121 +2,217 @@ package controller;
 
 import java.io.IOException;
 import java.time.format.DateTimeParseException;
-
+import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.application.Platform;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
-import javafx.scene.control.Alert;
-import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
-import javafx.scene.control.Dialog;
-import javafx.scene.control.Label;
-import javafx.scene.control.ListView;
-
-import model.Course;
-
-import javafx.collections.ObservableList; // to add schedule to memory
-import javafx.collections.FXCollections;
-
-import java.time.LocalDate; //available for checking if a class is today
-import java.time.LocalTime;
-import java.time.DayOfWeek;
+import javafx.scene.Scene;
+import javafx.scene.control.*;
 import javafx.scene.paint.Color;
+import javafx.util.Duration;
+import model.Course;
+import service.CourseService;
+import service.ScheduleCalculator;
 
 public class ScheduleController extends MainPageController {
-    private static ObservableList<Course> courses =
-    FXCollections.observableArrayList();
+    // No static list: every new page loads only the signed-in account's courses.
+    private final ObservableList<Course> courses = FXCollections.observableArrayList();
+    private CourseService service;
+    private boolean loaded;
+    private boolean busy;
+    private boolean dialogOpen;
+    private Timeline clock;
+    private int elapsed;
+    private int generation;
 
     @FXML private Label statusLabel;
     @FXML private Label nextClassLabel;
     @FXML private Label remainingTimeLabel;
-
+    @FXML private Label syncLabel;
     @FXML private ListView<Course> courseListView;
-
     @FXML private Button addCourseButton;
     @FXML private Button removeCourseButton;
+    @FXML private Button refreshButton;
 
     @FXML
     public void initialize() {
-        statusLabel.setText("Available");
-        nextClassLabel.setText("No upcoming class");
-        remainingTimeLabel.setText("-");
-
-        courseListView.setItems(courses); // connect the list view to the observable list of courses
-        updateStatus(); // to check if the user is available or not when the page is loaded
+        courseListView.setItems(courses);
+        updateButtons();
+        courseListView.getSelectionModel().selectedItemProperty().addListener((obs, old, selected) -> updateButtons());
+        courseListView.sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (clock != null) clock.stop();
+            generation++;
+            service = null;
+            loaded = false;
+            busy = false;
+            courses.clear();
+            updateStatus();
+            if (newScene != null) start(newScene);
+        });
     }
+
+    private void start(Scene scene) {
+        if (!(scene.getProperties().get(CourseService.class) instanceof CourseService sessionService)) {
+            syncLabel.setText("Sign in to load your schedule.");
+            updateButtons();
+            return;
+        }
+        service = sessionService;
+        refreshCourses();
+        elapsed = 0;
+        clock = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
+            updateStatus();
+            if (++elapsed >= 60) {
+                elapsed = 0;
+                if (!busy && !dialogOpen) refreshCourses();
+            }
+        }));
+        clock.setCycleCount(Timeline.INDEFINITE);
+        clock.play();
+    }
+
+    @FXML
+    private void refreshCourses() {
+        if (service == null || busy) return;
+        int requestGeneration = generation;
+        Course previouslySelected = courseListView.getSelectionModel().getSelectedItem();
+        setBusy(true, "Loading schedule...");
+        service.loadCourses().whenComplete((result, error) -> Platform.runLater(() -> {
+            if (requestGeneration != generation) return;
+            if (error != null) {
+                loaded = false;
+                courses.clear();
+                setBusy(false, errorText(error));
+            } else {
+                courses.setAll(result);
+                if (previouslySelected != null) {
+                    for (Course course : courses) {
+                        if (course.getId() == previouslySelected.getId()) {
+                            courseListView.getSelectionModel().select(course);
+                            break;
+                        }
+                    }
+                }
+                loaded = true;
+                setBusy(false, "Saved to Supabase");
+            }
+            updateStatus();
+        }));
+    }
+
     @FXML
     private void addCourse() throws IOException {
-
-        FXMLLoader loader = new FXMLLoader(
-            getClass().getResource("/AddCourseView.fxml")
-        );
-
+        if (!loaded || busy || service == null) return;
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("/AddCourseView.fxml"));
         Parent content = loader.load();
-
         AddCourseController controller = loader.getController();
-
         Dialog<ButtonType> dialog = new Dialog<>();
-
+        dialog.initOwner(addCourseButton.getScene().getWindow());
         dialog.setTitle("Add Course");
         dialog.getDialogPane().setContent(content);
-
-        dialog.getDialogPane().getButtonTypes().addAll(
-            ButtonType.OK, ButtonType.CANCEL
-        );
-
-        if (dialog.showAndWait().orElse(ButtonType.CANCEL)
-                == ButtonType.OK) {
-
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+        // Keep the dialog open when validation fails.
+        Button ok = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
+        final Course[] validated = new Course[1];
+        ok.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
             try {
-                Course course = controller.getCourse();
-                courses.add(course);
-                updateStatus();
-            }
-            catch (DateTimeParseException | IllegalArgumentException e) {
-                Alert alert = new Alert(Alert.AlertType.ERROR);
-                alert.setContentText("Please enter valid course information.");
+                validated[0] = controller.getCourse();
+            } catch (DateTimeParseException | IllegalArgumentException e) {
+                event.consume();
+                Alert alert = new Alert(Alert.AlertType.ERROR,
+                        "Enter a name, day, location and valid HH:mm times. End must be after start.");
+                alert.initOwner(dialog.getDialogPane().getScene().getWindow());
                 alert.showAndWait();
             }
+        });
+        dialogOpen = true;
+        ButtonType choice;
+        try {
+            choice = dialog.showAndWait().orElse(ButtonType.CANCEL);
+        } finally {
+            dialogOpen = false;
         }
+        if (choice != ButtonType.OK || validated[0] == null) return;
+        if (service == null || !loaded || busy) return;
+        int requestGeneration = generation;
+        setBusy(true, "Saving course...");
+        service.addCourse(validated[0]).whenComplete((saved, error) -> Platform.runLater(() -> {
+            if (requestGeneration != generation) return;
+            if (error != null) {
+                loaded = false;
+                setBusy(false, errorText(error) + " Refresh before retrying.");
+            } else {
+                courses.add(saved);
+                courses.sort(Comparator.comparing(Course::getDay).thenComparing(Course::getStartTime));
+                setBusy(false, "Saved to Supabase");
+            }
+            updateStatus();
+        }));
     }
+
     @FXML
     private void removeCourse() {
-
-        Course selectedCourse =
-            courseListView.getSelectionModel().getSelectedItem();
-
-        if (selectedCourse != null) {
-            courses.remove(selectedCourse);
+        Course selected = courseListView.getSelectionModel().getSelectedItem();
+        if (selected == null || service == null || !loaded || busy) return;
+        int requestGeneration = generation;
+        setBusy(true, "Removing course...");
+        service.removeCourse(selected).whenComplete((ignored, error) -> Platform.runLater(() -> {
+            if (requestGeneration != generation) return;
+            if (error != null) {
+                loaded = false;
+                setBusy(false, errorText(error) + " Refresh before retrying.");
+            } else {
+                courses.remove(selected);
+                setBusy(false, "Saved to Supabase");
+            }
             updateStatus();
-        }
+        }));
     }
+
     private void updateStatus() {
-
-    DayOfWeek today = LocalDate.now().getDayOfWeek();
-    LocalTime now = LocalTime.now();
-
-    boolean available = true;
-
-    for (int i = 0; i < courses.size(); i++) {
-
-        Course course = courses.get(i);
-
-        if (course.getDay() == today
-                && !now.isBefore(course.getStartTime())
-                && now.isBefore(course.getEndTime())) {
-
-            available = false;
+        if (!loaded) {
+            statusLabel.setText("Unknown");
+            statusLabel.setTextFill(Color.SLATEGRAY);
+            nextClassLabel.setText("Schedule not loaded");
+            remainingTimeLabel.setText("-");
+            return;
+        }
+        var status = ScheduleCalculator.calculate(courses);
+        statusLabel.setText(status.available() ? "Available" : "Unavailable");
+        statusLabel.setTextFill(status.available() ? Color.FORESTGREEN : Color.FIREBRICK);
+        if (status.nextCourse() == null) {
+            nextClassLabel.setText("No upcoming class");
+            remainingTimeLabel.setText("-");
+        } else {
+            Course course = status.nextCourse();
+            nextClassLabel.setText(course.getName() + " | " + status.nextStart().format(
+                    DateTimeFormatter.ofPattern("EEE dd MMM, HH:mm", java.util.Locale.ENGLISH))
+                    + " | " + course.getLocation());
+            remainingTimeLabel.setText(ScheduleCalculator.formatRemaining(status.minutesRemaining()) + " left");
         }
     }
 
-    if (available) {
-        statusLabel.setText("Available");
-        statusLabel.setTextFill(Color.GREEN);
+    private void setBusy(boolean value, String message) {
+        busy = value;
+        syncLabel.setText(message);
+        updateButtons();
     }
-    else {
-        statusLabel.setText("Unavailable");
-        statusLabel.setTextFill(Color.RED);
+
+    private void updateButtons() {
+        addCourseButton.setDisable(busy || !loaded);
+        removeCourseButton.setDisable(busy || !loaded || courseListView.getSelectionModel().getSelectedItem() == null);
+        refreshButton.setDisable(busy || service == null);
     }
-}
+
+    private String errorText(Throwable error) {
+        while (error.getCause() != null && error instanceof java.util.concurrent.CompletionException) error = error.getCause();
+        if (error instanceof IllegalStateException) return error.getMessage();
+        return "Connection error. Check your internet and refresh.";
+    }
 }

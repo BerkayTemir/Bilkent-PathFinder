@@ -7,14 +7,6 @@ import java.time.DayOfWeek;
 import java.time.LocalTime;
 import model.Course;
 
-import javafx.fxml.FXMLLoader;
-import javafx.scene.Parent;
-import javafx.scene.control.Dialog;
-import javafx.scene.control.ButtonType;
-import javafx.scene.control.Alert;
-import java.io.IOException;
-import java.time.format.DateTimeParseException;
-
 public class AddCourseController {
 
     @FXML private TextField courseNameField;
@@ -31,19 +23,21 @@ public class AddCourseController {
 
     public Course getCourse() {
 
-        String name = courseNameField.getText();
+        String name = courseNameField.getText().strip();
         DayOfWeek day = dayComboBox.getValue();
 
         LocalTime startTime =
-            LocalTime.parse(startTimeField.getText());
+            LocalTime.parse(startTimeField.getText().strip());
 
         LocalTime endTime =
-            LocalTime.parse(endTimeField.getText());
+            LocalTime.parse(endTimeField.getText().strip());
 
-        String location = locationField.getText();
+        String location = locationField.getText().strip();
 
         if (name.isBlank() || day == null
-                || location.isBlank()
+                || location.isBlank() || name.length() > 100 || location.length() > 100
+                || startTime.getSecond() != 0 || startTime.getNano() != 0
+                || endTime.getSecond() != 0 || endTime.getNano() != 0
                 || !endTime.isAfter(startTime)) {
             throw new IllegalArgumentException();
         }

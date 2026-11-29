@@ -9,7 +9,7 @@
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 
-<BorderPane prefHeight="336.0" prefWidth="419.0" style="-fx-background-color: #F1F5F9;" xmlns="http://javafx.com/javafx/26" xmlns:fx="http://javafx.com/fxml/1" fx:controller="controller.FriendsController">
+<BorderPane prefHeight="336.0" prefWidth="419.0" style="-fx-background-color: #F1F5F9;" xmlns="http://javafx.com/javafx/25.0.2" xmlns:fx="http://javafx.com/fxml/1" fx:controller="controller.FriendsController">
 
     <top>
         <HBox alignment="CENTER_LEFT" prefHeight="66.0" prefWidth="452.0" style="-fx-background-color: white; -fx-padding: 0 18 0 18; -fx-border-color: transparent transparent #DCE4EE transparent;">
@@ -29,7 +29,7 @@
 
                 <Button fx:id="scheduleButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showSchedule" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Schedule" />
 
-                <Button fx:id="navigationButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showNavigation" style="-fx-background-color: #3B6FC4; -fx-text-fill: #FFFFFF; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Friends" />
+                <Button fx:id="friendsButton" alignment="CENTER_LEFT" maxWidth="Infinity" style="-fx-background-color: #3B6FC4; -fx-text-fill: #FFFFFF; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Friends" />
             
                 <Region VBox.vgrow="ALWAYS" />
                 <fx:include source="LogoutButton.fxml" />
@@ -48,6 +48,7 @@
                 <HBox alignment="CENTER_LEFT" spacing="8">
                     <Label style="-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #172B4D;" text="Friends" />
                     <Region HBox.hgrow="ALWAYS" />
+                    <Button text="Refresh" onAction="#refreshFriends" />
                     <Button fx:id="addFriendButton" onAction="#showAddFriend" style="-fx-background-color: #3B6FC4; -fx-text-fill: white;                                 -fx-background-radius: 6; -fx-padding: 7 10;" text="+ Add Friend" />
                 </HBox>
 
@@ -56,7 +57,8 @@
                     <VBox fx:id="incomingRequestsList" spacing="8" />
                 </VBox>
 
-                <VBox style="-fx-background-color: white; -fx-background-radius: 10;                             -fx-border-color: #DCE4EE; -fx-border-radius: 10;                             -fx-padding: 10;" VBox.vgrow="ALWAYS">
+                <VBox spacing="8" style="-fx-background-color: white; -fx-background-radius: 10; -fx-border-color: #DCE4EE; -fx-border-radius: 10; -fx-padding: 10;" VBox.vgrow="ALWAYS">
+                    <Label text="Accepted friends • Schedule status" style="-fx-font-weight: bold; -fx-text-fill: #172B4D;" />
                     <ScrollPane fitToWidth="true" hbarPolicy="NEVER" style="-fx-background: white; -fx-background-color: white;                                     -fx-padding: 0;" vbarPolicy="AS_NEEDED" VBox.vgrow="ALWAYS">
                         <content>
                             <VBox fx:id="friendsList" spacing="8" />

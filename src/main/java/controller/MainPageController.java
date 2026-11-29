@@ -20,7 +20,7 @@ public class MainPageController{
     @FXML private StackPane mapContainer;
 
     @FXML
-    private void showFriends() throws IOException {
+    protected void showFriends() throws IOException {
         Parent friendsView = FXMLLoader.load(
             getClass().getResource("/FriendsPageView.fxml")
         );
@@ -42,7 +42,7 @@ public class MainPageController{
     }
 
     @FXML
-    private void showNavigation() throws IOException {
+    protected void showNavigation() throws IOException {
         Parent mainView = FXMLLoader.load(
             getClass().getResource("/MainView.fxml")
         );
