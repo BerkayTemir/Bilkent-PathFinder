@@ -87,16 +87,27 @@ public class AuthService {
                     .replace("\t", "\\t");
     }
 
-    private String accessToken;
+    private volatile String accessToken;
 
     public FriendRequestService createFriendRequestService() {
         return new FriendRequestService(URI.create(URL), API_KEY, () -> accessToken);
     } 
 
 
+    public CourseService createCourseService() {
+        return new CourseService(URI.create(URL), API_KEY, () -> accessToken);
+    }
+
+    public void clearSession() {
+        accessToken = null;
+    }
+
     public boolean login(String username, String password) throws Exception {
 
         accessToken = null;
+        if (API_KEY == null || API_KEY.isBlank()) {
+            throw new IllegalStateException("SUPABASE_PUBLISHABLE_KEY is missing");
+        }
         String body = """
             {
                 "username": "%s",
@@ -120,9 +131,6 @@ public class AuthService {
         );
         System.out.println("Login status: " + response.statusCode());
 
-        if (response.statusCode() != 200) {
-            System.out.println(response.body());
-        }
         if (response.statusCode() != 200) {
             return false;
         }

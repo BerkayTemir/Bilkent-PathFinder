@@ -5,6 +5,7 @@ import java.time.LocalTime;
 
 public class Course {
 
+    private final long id;
     private String name;
     private DayOfWeek day;
     private LocalTime startTime;
@@ -13,11 +14,20 @@ public class Course {
 
     public Course(String name, DayOfWeek day, LocalTime startTime, LocalTime endTime, String location) {
 
+        this(0, name, day, startTime, endTime, location);
+    }
+
+    public Course(long id, String name, DayOfWeek day, LocalTime startTime, LocalTime endTime, String location) {
+        this.id = id;
         this.name = name;
         this.day = day;
         this.startTime = startTime;
         this.endTime = endTime;
         this.location = location;
+    }
+
+    public long getId() {
+        return id;
     }
 
     public String getName() {

@@ -1,14 +1,20 @@
 package controller;
 
 import java.io.IOException;
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.util.Duration;
+import service.CourseService;
+import service.ScheduleCalculator;
 
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
-import model.Friend;
 import javafx.event.ActionEvent;
 import javafx.scene.Node;
 import javafx.application.Platform;
@@ -31,7 +37,9 @@ public class FriendsController {
     @FXML private Button friendsButton;
     @FXML private Button addFriendButton;
 
-    private final List<Friend> friends = new ArrayList<>();
+    private Timeline statusTimer;
+    private boolean refreshing;
+    private int generation;
 
         @FXML private VBox incomingRequestsList;
         @FXML private VBox friendsList;
@@ -39,8 +47,17 @@ public class FriendsController {
        @FXML
         private void initialize() {
             incomingRequestsList.sceneProperty().addListener((observable, oldScene, newScene) -> {
+                if (statusTimer != null) statusTimer.stop();
+                generation++;
+                refreshing = false;
                 if (newScene != null) {
-                    loadIncomingRequests();
+                    int currentGeneration = generation;
+                    Platform.runLater(() -> {
+                        if (currentGeneration == generation) loadIncomingRequests();
+                    });
+                    statusTimer = new Timeline(new KeyFrame(Duration.seconds(30), event -> refreshFriends()));
+                    statusTimer.setCycleCount(Timeline.INDEFINITE);
+                    statusTimer.play();
                 }
             });
         }
@@ -57,9 +74,11 @@ public class FriendsController {
                         new Label("Friend requests are not available yet."));
                 return;
             }
-            loadFriends(requestService);
+            refreshFriends();
+            int requestGeneration = generation;
             requestService.listIncomingRequests().whenComplete((requests, error) ->
                     Platform.runLater(() -> {
+                        if (requestGeneration != generation) return;
                         var rows = incomingRequestsList.getChildren();
                         rows.clear();
 
@@ -78,32 +97,59 @@ public class FriendsController {
                         }
                     }));
     }
-    private void loadFriends(FriendRequestService requestService) {
-        requestService.listFriends().whenComplete((usernames, error) ->
-                Platform.runLater(() -> {
-                    var rows = friendsList.getChildren();
-                    rows.clear();
-
-                    if (error != null) {
-                        rows.add(new Label("Could not load friends."));
-                        return;
-                    }
-
-                    if (usernames.isEmpty()) {
-                        rows.add(new Label("No friends yet."));
-                        return;
-                    }
-
-                    for (String username : usernames) {
-                        Label name = new Label(username);
-                        name.setStyle("-fx-font-weight: bold; -fx-text-fill: #172B4D;");
-
-                        HBox row = new HBox(name);
-                        row.setStyle("-fx-background-color: #F1F5F9;"
-                                + "-fx-background-radius: 8; -fx-padding: 8;");
-                        rows.add(row);
-                    }
-                }));
+    @FXML
+    private void refreshFriends() {
+        Scene scene = friendsList.getScene();
+        if (scene == null || refreshing) return;
+        if (!(scene.getProperties().get(FriendRequestService.class) instanceof FriendRequestService requestService)) {
+            friendsList.getChildren().setAll(new Label("Sign in to view friends."));
+            return;
+        }
+        refreshing = true;
+        int requestGeneration = generation;
+        CompletableFuture<List<CourseService.FriendStatus>> statuses;
+        if (scene.getProperties().get(CourseService.class) instanceof CourseService courseService) {
+            statuses = courseService.listFriendStatuses().exceptionally(error -> List.of());
+        } else {
+            statuses = CompletableFuture.completedFuture(List.of());
+        }
+        requestService.listFriends().thenCombine(statuses, (usernames, presence) -> {
+            Map<String, CourseService.FriendStatus> byName = new HashMap<>();
+            for (var status : presence) byName.put(status.username(), status);
+            return usernames.stream().map(name -> new CourseService.FriendStatus(name,
+                    byName.containsKey(name) ? byName.get(name).available() : null,
+                    byName.containsKey(name) ? byName.get(name).minutesUntilNext() : null,
+                    byName.containsKey(name) ? byName.get(name).note() : "Status unavailable")).toList();
+        }).whenComplete((friends, error) -> Platform.runLater(() -> {
+            if (requestGeneration != generation) return;
+            refreshing = false;
+            var rows = friendsList.getChildren();
+            rows.clear();
+            if (error != null) {
+                rows.add(new Label("Could not load friends. Refresh or sign in again."));
+                return;
+            }
+            if (friends.isEmpty()) {
+                rows.add(new Label("No friends yet."));
+                return;
+            }
+            for (var friend : friends) {
+                Label name = new Label(friend.username());
+                name.setStyle("-fx-font-weight: bold; -fx-text-fill: #172B4D;");
+                Label status = new Label(friend.available() == null ? friend.note()
+                        : friend.available() ? "Available" : "Unavailable");
+                status.setStyle(friend.available() == null ? "-fx-text-fill: #64748B;"
+                        : friend.available() ? "-fx-text-fill: #166534; -fx-font-weight: bold;"
+                        : "-fx-text-fill: #B91C1C; -fx-font-weight: bold;");
+                Label next = new Label(friend.available() == null ? "" : friend.minutesUntilNext() == null
+                        ? "No upcoming class" : "Next class in " + ScheduleCalculator.formatRemaining(friend.minutesUntilNext()));
+                next.setWrapText(true);
+                next.setStyle("-fx-text-fill: #475569;");
+                VBox row = new VBox(4, name, status, next);
+                row.setStyle("-fx-background-color: #F1F5F9; -fx-background-radius: 8; -fx-padding: 10;");
+                rows.add(row);
+            }
+        }));
     }
 
     private HBox createRequestRow(FriendRequestService.IncomingRequest request ,  FriendRequestService requestService) {
@@ -128,7 +174,7 @@ public class FriendsController {
 
             requestService.acceptRequest(request.id()).whenComplete((accepted, error) ->
                     Platform.runLater(() -> {
-                        if (error != null) {
+                        if (error != null || !Boolean.TRUE.equals(accepted)) {
                             accept.setText("Retry");
                             accept.setDisable(false);
                             delete.setDisable(false);
@@ -143,7 +189,7 @@ public class FriendsController {
 
         requestService.deleteRequest(request.id()).whenComplete((deleted, error) ->
                 Platform.runLater(() -> {
-                    if (error != null) {
+                    if (error != null || !Boolean.TRUE.equals(deleted)) {
                         delete.setText("Retry");
                         delete.setDisable(false);
                         accept.setDisable(false);

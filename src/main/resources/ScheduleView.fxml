@@ -12,7 +12,7 @@
 <?import javafx.scene.layout.Region?>
 
 
-<BorderPane prefHeight="480.0" prefWidth="650.0" style="-fx-background-color: #F1F5F9;" xmlns="http://javafx.com/javafx/27.0.1.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="controller.ScheduleController">
+<BorderPane prefHeight="480.0" prefWidth="650.0" style="-fx-background-color: #F1F5F9;" xmlns="http://javafx.com/javafx/25.0.2" xmlns:fx="http://javafx.com/fxml/1" fx:controller="controller.ScheduleController">
 
     <top>
         <HBox alignment="CENTER_LEFT" prefHeight="66.0" prefWidth="452.0" style="-fx-background-color: white; -fx-padding: 0 18 0 18;                      -fx-border-color: transparent transparent #DCE4EE transparent;">
@@ -52,16 +52,22 @@
                               <Insets bottom="12.0" left="12.0" right="12.0" top="12.0" />
                            </padding>
                            <children>
-                              <Label text="My Schedule" />
+                              <Label text="My Schedule" style="-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #172B4D;" />
+                              <Label text="Weekly timetable • Bilkent local time" wrapText="true" style="-fx-text-fill: #64748B;" />
                               <Label text="Current Status" />
-                              <Label fx:id="statusLabel" text="Available" />
+                              <Label fx:id="statusLabel" text="Unknown" style="-fx-font-size: 19px; -fx-font-weight: bold;" />
                               <Label text="Next Class" />
-                              <Label fx:id="nextClassLabel" text="No Upcoming Class" />
-                              <Label fx:id="remainingTimeLabel" text="0 minutes left" />
-                              <Label text="Today's Schedule" />
-                              <ListView fx:id="courseListView" maxHeight="-Infinity" minHeight="52.0" prefHeight="150.0" prefWidth="454.0" />
-                              <Button fx:id="addCourseButton" mnemonicParsing="false" onAction="#addCourse" text="Add Course" />
-                              <Button fx:id="removeCourseButton" mnemonicParsing="false" onAction="#removeCourse" text="Remove Course" />
+                              <Label fx:id="nextClassLabel" text="Schedule not loaded" wrapText="true" style="-fx-font-size: 15px; -fx-font-weight: bold;" />
+                              <Label fx:id="remainingTimeLabel" text="-" style="-fx-font-size: 17px; -fx-text-fill: #3B6FC4;" />
+                              <Label text="Weekly Schedule" style="-fx-font-weight: bold;" />
+                              <ListView fx:id="courseListView" maxHeight="-Infinity" minHeight="52.0" prefHeight="210.0" prefWidth="454.0" />
+                              <HBox spacing="8.0">
+                                 <Button fx:id="addCourseButton" onAction="#addCourse" text="+ Add Course" style="-fx-background-color: #3B6FC4; -fx-text-fill: white; -fx-background-radius: 6; -fx-padding: 8 12;" />
+                                 <Button fx:id="removeCourseButton" onAction="#removeCourse" text="Remove Course" />
+                                 <Button fx:id="refreshButton" onAction="#refreshCourses" text="Refresh" />
+                              </HBox>
+                              <Label text="Accepted friends can see your availability and next-class countdown, not course names or locations." wrapText="true" style="-fx-text-fill: #64748B;" />
+                              <Label fx:id="syncLabel" text="Sign in to load your schedule." wrapText="true" style="-fx-text-fill: #475569;" />
                            </children>
                         </VBox>
                      </content>
