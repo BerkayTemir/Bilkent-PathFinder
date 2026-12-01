@@ -12,7 +12,7 @@ public class AuthService {
         "https://hcdpnqaekllmmboyhoqb.supabase.co";
 
     private static final String API_KEY =
-        System.getenv("SUPABASE_PUBLISHABLE_KEY");
+        "sb_publishable_MtcqMD-ssEG-Bp13vm-3EA_F98Gr54h";
 
     private final HttpClient client = HttpClient.newHttpClient();
 
