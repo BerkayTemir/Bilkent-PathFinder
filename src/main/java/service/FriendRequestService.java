@@ -134,6 +134,19 @@ public final class FriendRequestService {
                     });
         }
 
+        public CompletableFuture<Boolean> removeFriend(String username) {
+            var body = new com.google.gson.JsonObject();
+            body.addProperty("target_username", username);
+
+            return callRequestRpc("remove_friend", body.toString())
+                    .thenApply(response -> switch (response.strip()) {
+                        case "true" -> true;
+                        case "false" -> false;
+                        default -> throw new IllegalStateException(
+                            "Unexpected remove friend response.");
+                    });
+        }
+
         public CompletableFuture<List<String>> listFriends() {
          return callRequestRpc("list_friends", "{}")
             .thenApply(body -> {

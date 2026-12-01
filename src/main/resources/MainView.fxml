@@ -28,7 +28,37 @@
 
                 <Button fx:id="scheduleButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showSchedule" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155;                                -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Schedule" />
 
-                <Button fx:id="friendsButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showFriends" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155;                                -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Friends" />
+               <Button fx:id="friendsButton"
+                    alignment="CENTER_LEFT"
+                    maxWidth="Infinity"
+                    onAction="#showFriends"
+                    style="-fx-background-color: #F1F5F9;
+                        -fx-text-fill: #334155;
+                        -fx-background-radius: 6;
+                        -fx-padding: 8 10 8 10;">
+
+                <graphic>
+                    <HBox alignment="CENTER_LEFT" spacing="5">
+                        <Label text="Friends"
+                            style="-fx-text-fill: #334155;" />
+
+                        <Region HBox.hgrow="ALWAYS" />
+
+                        <Label fx:id="friendRequestBadge"
+                            text="0"
+                            visible="false"
+                            managed="false"
+                            minWidth="20"
+                            minHeight="20"
+                            alignment="CENTER"
+                            style="-fx-background-color: #EF4444;
+                                    -fx-background-radius: 100;
+                                    -fx-text-fill: white;
+                                    -fx-font-size: 11px;
+                                    -fx-font-weight: bold;" />
+                    </HBox>
+                </graphic>
+            </Button>
                 <Region VBox.vgrow="ALWAYS" />
                 <fx:include source="LogoutButton.fxml" />
             </children>

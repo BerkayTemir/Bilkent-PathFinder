@@ -27,7 +27,8 @@ import javafx.scene.layout.VBox;
 import service.FriendRequestService;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
-
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
 
 public class FriendsController {
 
@@ -145,7 +146,42 @@ public class FriendsController {
                         ? "No upcoming class" : "Next class in " + ScheduleCalculator.formatRemaining(friend.minutesUntilNext()));
                 next.setWrapText(true);
                 next.setStyle("-fx-text-fill: #475569;");
-                VBox row = new VBox(4, name, status, next);
+                MenuItem removeFriend = new MenuItem("Remove Friend");
+                removeFriend.setStyle("-fx-text-fill: #DC2626;");
+
+                    removeFriend.setOnAction(event -> {
+                    removeFriend.setDisable(true);
+
+                    requestService.removeFriend(friend.username())
+                        .whenComplete((removed, removeError) ->
+                            Platform.runLater(() -> {
+                                if (removeError != null || !Boolean.TRUE.equals(removed)) {
+                                    removeFriend.setDisable(false);
+                                    removeFriend.setText("Retry Remove Friend");
+                                    return;
+                                }
+
+                                refreshFriends();
+                            }));
+                });
+
+                MenuButton options = new MenuButton("⋮");
+                options.getItems().add(removeFriend);
+
+                options.setStyle(
+                    "-fx-background-color: transparent;" +
+                    "-fx-font-size: 18px;" +
+                    "-fx-cursor: hand;" +
+                    "-fx-padding: 0;"
+                );
+
+                Region spacer = new Region();
+                HBox.setHgrow(spacer, Priority.ALWAYS);
+
+                HBox header = new HBox(8, name, spacer, options);
+                header.setAlignment(Pos.CENTER_LEFT);
+
+                VBox row = new VBox(4, header, status, next);
                 row.setStyle("-fx-background-color: #F1F5F9; -fx-background-radius: 8; -fx-padding: 10;");
                 rows.add(row);
             }
