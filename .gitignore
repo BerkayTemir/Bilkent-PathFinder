@@ -1,15 +1,8 @@
-cat << 'EOF' >> .gitignore
-
-# Map tiles cache & user favorites
+target/
+bin/
+.env
+*.class
 map_tiles/
 favorite_places.json
-target/
-.vscode/
-.DS_Store
-EOF
-# Map tiles cache & user favorites
-map_tiles/
-favorite_places.json
-target/
 .vscode/
 .DS_Store
