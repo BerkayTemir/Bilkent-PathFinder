@@ -219,6 +219,14 @@ public class FavoritePlacesController {
         ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Friends");
     }
 
+    @FXML
+    protected void showProfile() throws IOException {
+        Parent profileView = FXMLLoader.load(getClass().getResource("/ProfileView.fxml"));
+        var scene = navigationButton.getScene();
+        scene.setRoot(profileView);
+        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Profile");
+    }
+
     private void refreshFriendRequestBadge() {
         Scene scene = friendsButton.getScene();
         if (scene == null || loadingRequests) {

@@ -5,30 +5,30 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
-import javafx.util.Duration;
-import service.CourseService;
-import service.ScheduleCalculator;
-
+import javafx.application.Platform;
+import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
-import javafx.scene.Parent;
-import javafx.scene.control.Button;
-import javafx.event.ActionEvent;
-import javafx.scene.Node;
-import javafx.application.Platform;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import service.FriendRequestService;
-import javafx.scene.Scene;
 import javafx.stage.Stage;
-import javafx.scene.control.MenuButton;
-import javafx.scene.control.MenuItem;
+import javafx.util.Duration;
+import service.CourseService;
+import service.FriendRequestService;
+import service.ScheduleCalculator;
 
 public class FriendsController {
 
@@ -260,6 +260,14 @@ public class FriendsController {
         var scene = scheduleButton.getScene();
         scene.setRoot(scheduleView);
         ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Schedule");
+    }
+
+    @FXML
+    protected void showProfile() throws IOException {
+        Parent profileView = FXMLLoader.load(getClass().getResource("/ProfileView.fxml"));
+        var scene = navigationButton.getScene();
+        scene.setRoot(profileView);
+        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Profile");
     }
 
     @FXML

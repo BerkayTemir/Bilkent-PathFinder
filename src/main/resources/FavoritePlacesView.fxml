@@ -40,6 +40,7 @@
                         </HBox>
                     </graphic>
                 </Button>
+                <Button fx:id="profileButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showProfile" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Profile" />
                 <Region VBox.vgrow="ALWAYS" />
                 <fx:include source="LogoutButton.fxml" />
             </children>

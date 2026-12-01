@@ -8,6 +8,9 @@
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
+<?import javafx.scene.control.MenuButton?>
+<?import javafx.scene.control.MenuItem?>
+<?import javafx.scene.control.Menu?>
 
 <BorderPane prefHeight="720.0" prefWidth="1150.0" style="-fx-background-color: #F1F5F9;" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1" fx:controller="controller.MainPageController">
 
@@ -39,6 +42,7 @@
                         </HBox>
                     </graphic>
                 </Button>
+                <Button fx:id="profileButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showProfile" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Profile" />
                 <Region VBox.vgrow="ALWAYS" />
                 <fx:include source="LogoutButton.fxml" />
             </children>
@@ -50,18 +54,32 @@
             <children>
                 <HBox alignment="CENTER_LEFT" spacing="8.0" style="-fx-background-color: white; -fx-padding: 10 14 10 14; -fx-background-radius: 10; -fx-border-color: #DCE4EE; -fx-border-radius: 10;">
                     <children>
-                        <ComboBox fx:id="startComboBox" prefWidth="185.0" promptText="Start location..." />
+                        <MenuButton onShowing="#refreshStartFavoritesMenu" style="-fx-background-color: #ECFDF5; -fx-text-fill: #065F46; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 2 4 2 4; -fx-border-color: #A7F3D0; -fx-border-radius: 6;" text="📍">
+                            <items>
+                                <MenuItem onAction="#handleUseSavedStart" text="Use My Saved Location" />
+                                <MenuItem onAction="#handleSaveDefaultStart" text="Set Current Start as My Default" />
+                                <Menu fx:id="favoritesStartMenu" text="Pick from Favorites" />
+                            </items>
+                        </MenuButton>
+                        <ComboBox fx:id="startComboBox" prefWidth="170.0" promptText="Start location..." />
                         <Button onAction="#handleSwapLocations" style="-fx-background-color: #F1F5F9; -fx-text-fill: #1E3A8A; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 10 6 10; -fx-border-color: #CBD5E1; -fx-border-radius: 6;" text="⇄" />
-                        <ComboBox fx:id="targetComboBox" prefWidth="185.0" promptText="Destination..." />
-                        <Button onAction="#handleCalculateRoute" style="-fx-background-color: #1E3A8A; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 14 6 14;" text="Find Route" />
+                        <ComboBox fx:id="targetComboBox" prefWidth="170.0" promptText="Destination..." />
+                        <Button onAction="#handleCalculateRoute" style="-fx-background-color: #1E3A8A; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 12 6 12;" text="Find Route" />
                         <Button onAction="#handleSaveTargetAsFavorite" style="-fx-background-color: #EFF6FF; -fx-text-fill: #1E3A8A; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="★ Favorite" />
+                        <Button onAction="#handleRouteToNextClass" style="-fx-background-color: #E0E7FF; -fx-text-fill: #3730A3; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="Next Class" />
 
                         <Region HBox.hgrow="ALWAYS" />
 
-                        <Button onAction="#handleNearestCafe" style="-fx-background-color: #FEF3C7; -fx-text-fill: #92400E; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="Nearest Cafe" />
-                        <Button onAction="#handleNearestBuilding" style="-fx-background-color: #EFF6FF; -fx-text-fill: #1E3A8A; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="Nearest Building" />
-                        <Button onAction="#handleNearestDorm" style="-fx-background-color: #ECFDF5; -fx-text-fill: #065F46; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="Nearest Dorm" />
-                        <Button onAction="#handleNearestRing" style="-fx-background-color: #F3E8FF; -fx-text-fill: #6B21A8; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="Nearest Ring" />
+                        <MenuButton style="-fx-background-color: #EFF6FF; -fx-text-fill: #1E3A8A; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 2 6 2 6; -fx-border-color: #BFDBFE; -fx-border-radius: 6;" text="Find Nearest">
+                            <items>
+                                <MenuItem onAction="#handleNearestCafe" text="Cafe &amp; Dining" />
+                                <MenuItem onAction="#handleNearestBuilding" text="Academic Building" />
+                                <MenuItem onAction="#handleNearestDorm" text="Dormitory" />
+                                <MenuItem onAction="#handleNearestRing" text="Ring Stop" />
+                                <MenuItem onAction="#handleNearestLibrary" text="Library" />
+                                <MenuItem onAction="#handleNearestSmokingArea" text="Smoking Area" />
+                            </items>
+                        </MenuButton>
                     </children>
                 </HBox>
 

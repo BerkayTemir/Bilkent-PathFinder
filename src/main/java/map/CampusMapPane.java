@@ -24,6 +24,7 @@ import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
+import javafx.scene.text.Text;
 
 public class CampusMapPane extends Pane {
 
@@ -41,6 +42,7 @@ public class CampusMapPane extends Pane {
     private static final int TILE_SIZE = 256;
 
     private final Canvas canvas = new Canvas();
+    private final Calculator calculator = new Calculator();
     private final Map<String, Image> tileCache = new ConcurrentHashMap<>();
     private final Map<String, Boolean> pendingTiles = new ConcurrentHashMap<>();
     private final ExecutorService tileExecutor = Executors.newFixedThreadPool(4, r -> {
@@ -52,8 +54,15 @@ public class CampusMapPane extends Pane {
 
     private CampusGraph graph;
     private List<Location> activeRoute = new ArrayList<>();
+    private Location startLocation;
+    private Location targetLocation;
     private Location selectedLocation;
     private Consumer<Location> onLocationSelected;
+    private Consumer<Location> onStartLocationSelected;
+
+    public void setOnStartLocationSelected(Consumer<Location> listener) {
+        this.onStartLocationSelected = listener;
+    }
 
     private double centerLat = DEFAULT_CENTER_LAT;
     private double centerLon = DEFAULT_CENTER_LON;
@@ -79,9 +88,17 @@ public class CampusMapPane extends Pane {
         draw();
     }
 
+    public void setSelectedEndpoints(Location start, Location target) {
+        this.startLocation = start;
+        this.targetLocation = target;
+        draw();
+    }
+
     public void setActiveRoute(List<Location> route) {
         this.activeRoute = (route != null) ? new ArrayList<>(route) : new ArrayList<>();
         if (!this.activeRoute.isEmpty()) {
+            this.startLocation = this.activeRoute.get(0);
+            this.targetLocation = this.activeRoute.get(this.activeRoute.size() - 1);
             Location mid = this.activeRoute.get(this.activeRoute.size() / 2);
             centerLat = clamp(mid.getLat(), MIN_LAT, MAX_LAT);
             centerLon = clamp(mid.getLon(), MIN_LON, MAX_LON);
@@ -144,6 +161,18 @@ public class CampusMapPane extends Pane {
             if (dragged || graph == null) {
                 return;
             }
+            if (e.getButton() == javafx.scene.input.MouseButton.SECONDARY) {
+                Location clickedStart = findNearestPoiAt(e.getX(), e.getY(), 45.0);
+                if (clickedStart != null) {
+                    startLocation = clickedStart;
+                    draw();
+                    if (onStartLocationSelected != null) {
+                        onStartLocationSelected.accept(clickedStart);
+                    }
+                }
+                return;
+            }
+
             Location clicked = findNearestPoiAt(e.getX(), e.getY(), 16.0);
             if (clicked != null) {
                 selectedLocation = clicked;
@@ -292,25 +321,83 @@ public class CampusMapPane extends Pane {
     }
 
     private void drawActiveRoute(GraphicsContext gc) {
-        if (activeRoute == null || activeRoute.size() < 2) {
+        if (activeRoute != null && activeRoute.size() >= 2) {
+            gc.setStroke(Color.web("#1E3A8A"));
+            gc.setLineWidth(4.5);
+
+            double totalMeters = 0;
+            for (int i = 0; i < activeRoute.size() - 1; i++) {
+                Location a = activeRoute.get(i);
+                Location b = activeRoute.get(i + 1);
+                totalMeters += calculator.realDistance(a, b);
+                double[] p1 = latLonToScreen(a.getLat(), a.getLon());
+                double[] p2 = latLonToScreen(b.getLat(), b.getLon());
+                gc.strokeLine(p1[0], p1[1], p2[0], p2[1]);
+            }
+
+            Location start = activeRoute.get(0);
+            Location end = activeRoute.get(activeRoute.size() - 1);
+            drawPin(gc, start, Color.web("#16A34A"), "START");
+            drawPin(gc, end, Color.web("#DC2626"), "TARGET");
+
+            // Draw distance badge at the midpoint of the route
+            Location midLoc = activeRoute.get(activeRoute.size() / 2);
+            double[] midPx = latLonToScreen(midLoc.getLat(), midLoc.getLon());
+            int minutes = Math.max(1, (int) Math.round(totalMeters / 75.0));
+            String distText = formatDistance(totalMeters) + " • ~" + minutes + " min";
+            drawDistanceBadge(gc, midPx[0], midPx[1] - 18, distText);
             return;
         }
 
-        gc.setStroke(Color.web("#1E3A8A"));
-        gc.setLineWidth(4.5);
+        // Fallback: if two endpoints are selected without a walking path, draw dashed direct line + distance
+        if (startLocation != null && targetLocation != null && startLocation.getId() != targetLocation.getId()) {
+            double[] p1 = latLonToScreen(startLocation.getLat(), startLocation.getLon());
+            double[] p2 = latLonToScreen(targetLocation.getLat(), targetLocation.getLon());
 
-        for (int i = 0; i < activeRoute.size() - 1; i++) {
-            Location a = activeRoute.get(i);
-            Location b = activeRoute.get(i + 1);
-            double[] p1 = latLonToScreen(a.getLat(), a.getLon());
-            double[] p2 = latLonToScreen(b.getLat(), b.getLon());
+            gc.save();
+            gc.setStroke(Color.web("#DC2626", 0.75));
+            gc.setLineWidth(2.5);
+            gc.setLineDashes(8, 6);
             gc.strokeLine(p1[0], p1[1], p2[0], p2[1]);
-        }
+            gc.restore();
 
-        Location start = activeRoute.get(0);
-        Location end = activeRoute.get(activeRoute.size() - 1);
-        drawPin(gc, start, Color.web("#16A34A"), "START");
-        drawPin(gc, end, Color.web("#DC2626"), "TARGET");
+            drawPin(gc, startLocation, Color.web("#16A34A"), "START");
+            drawPin(gc, targetLocation, Color.web("#DC2626"), "TARGET");
+
+            double directMeters = calculator.realDistance(startLocation, targetLocation);
+            drawDistanceBadge(gc, (p1[0] + p2[0]) / 2.0, (p1[1] + p2[1]) / 2.0 - 16, "Direct: " + formatDistance(directMeters));
+        } else if (startLocation != null) {
+            drawPin(gc, startLocation, Color.web("#16A34A"), "START");
+        }
+    }
+
+    private void drawDistanceBadge(GraphicsContext gc, double centerX, double centerY, String text) {
+        Font font = Font.font("System", FontWeight.BOLD, 12);
+        Text measure = new Text(text);
+        measure.setFont(font);
+        double textW = measure.getLayoutBounds().getWidth();
+        double padX = 10;
+        double boxW = textW + padX * 2;
+        double boxH = 24;
+        double x = centerX - boxW / 2.0;
+        double y = centerY - boxH / 2.0;
+
+        gc.setFill(Color.web("#1E3A8A"));
+        gc.fillRoundRect(x, y, boxW, boxH, 12, 12);
+        gc.setStroke(Color.WHITE);
+        gc.setLineWidth(1.5);
+        gc.strokeRoundRect(x, y, boxW, boxH, 12, 12);
+
+        gc.setFill(Color.WHITE);
+        gc.setFont(font);
+        gc.fillText(text, x + padX, y + 16);
+    }
+
+    private String formatDistance(double meters) {
+        if (meters >= 1000.0) {
+            return String.format("%.2f km", meters / 1000.0);
+        }
+        return String.format("%.0f m", meters);
     }
 
     private void drawPOIs(GraphicsContext gc) {

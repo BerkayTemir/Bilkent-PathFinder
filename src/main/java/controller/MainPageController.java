@@ -17,6 +17,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
@@ -27,8 +28,12 @@ import map.CampusMapPane;
 import map.Location;
 import map.LocationType;
 import map.MapDataLoader;
+import model.Course;
+import service.CourseService;
 import service.FavoritePlaceService;
 import service.FriendRequestService;
+import service.ScheduleCalculator;
+import service.ScheduleRouteService;
 
 public class MainPageController {
 
@@ -42,11 +47,21 @@ public class MainPageController {
     @FXML private ComboBox<Location> startComboBox;
     @FXML private ComboBox<Location> targetComboBox;
     @FXML private Label routeSummaryLabel;
+    @FXML private javafx.scene.control.Menu favoritesStartMenu;
+    public static final java.nio.file.Path MY_LOCATION_PATH = java.nio.file.Paths.get("my_location.txt");
 
     private CampusMapPane mapPane;
     private CampusGraph campusGraph;
     private final Calculator calculator = new Calculator();
     private final FavoritePlaceService favoriteService = new FavoritePlaceService();
+
+    private VBox distanceInfoCard;
+    private Label cardTitleLabel;
+    private Label walkingDistanceValueLabel;
+    private Label directDistanceValueLabel;
+    private Label durationValueLabel;
+    private Label stepsValueLabel;
+    private boolean updatingSelection;
 
     private Timeline notificationTimer;
     private boolean loadingRequests;
@@ -55,6 +70,7 @@ public class MainPageController {
     @FXML
     private void initialize() {
         setupMapComponent();
+        setupSelectionListeners();
         loadMapDataAsync();
 
         friendsButton.sceneProperty().addListener((observable, oldScene, newScene) -> {
@@ -73,17 +89,73 @@ public class MainPageController {
         });
     }
 
+    private void setupSelectionListeners() {
+        startComboBox.valueProperty().addListener((obs, oldVal, newVal) -> {
+            if (!updatingSelection) {
+                onEndpointsChanged();
+            }
+        });
+        targetComboBox.valueProperty().addListener((obs, oldVal, newVal) -> {
+            if (!updatingSelection) {
+                onEndpointsChanged();
+            }
+        });
+    }
+
+    private void onEndpointsChanged() {
+        Location start = startComboBox.getValue();
+        Location target = targetComboBox.getValue();
+        mapPane.setSelectedEndpoints(start, target);
+
+        if (start != null && target != null && start.getId() != target.getId()) {
+            handleCalculateRoute();
+        } else if (start != null && target != null) {
+            distanceInfoCard.setVisible(false);
+            mapPane.setActiveRoute(null);
+            routeSummaryLabel.setText("Start and destination cannot be the same.");
+        } else {
+            distanceInfoCard.setVisible(false);
+        }
+    }
+
     private void setupMapComponent() {
         mapPane = new CampusMapPane();
 
         mapPane.setOnLocationSelected(loc -> {
             targetComboBox.setValue(loc);
-            if (startComboBox.getValue() != null) {
-                handleCalculateRoute();
-            } else {
+            if (startComboBox.getValue() == null) {
                 routeSummaryLabel.setText("Selected destination: " + loc.getName());
             }
         });
+
+        cardTitleLabel = new Label("Route Distance");
+        cardTitleLabel.setStyle("-fx-text-fill: #172B4D; -fx-font-size: 13px; -fx-font-weight: bold;");
+
+        walkingDistanceValueLabel = new Label("-");
+        walkingDistanceValueLabel.setStyle("-fx-text-fill: #1E3A8A; -fx-font-size: 15px; -fx-font-weight: bold;");
+
+        directDistanceValueLabel = new Label("-");
+        directDistanceValueLabel.setStyle("-fx-text-fill: #334155; -fx-font-size: 13px; -fx-font-weight: bold;");
+
+        durationValueLabel = new Label("-");
+        durationValueLabel.setStyle("-fx-text-fill: #059669; -fx-font-size: 13px; -fx-font-weight: bold;");
+
+        stepsValueLabel = new Label("-");
+        stepsValueLabel.setStyle("-fx-text-fill: #475569; -fx-font-size: 13px; -fx-font-weight: bold;");
+
+        HBox metricsRow = new HBox(16,
+                createMetricColumn("Walking", walkingDistanceValueLabel),
+                createMetricColumn("Direct", directDistanceValueLabel),
+                createMetricColumn("Est. Time", durationValueLabel),
+                createMetricColumn("Est. Steps", stepsValueLabel)
+        );
+
+        distanceInfoCard = new VBox(6, cardTitleLabel, metricsRow);
+        distanceInfoCard.setStyle("-fx-background-color: rgba(255,255,255,0.96); -fx-padding: 10 14 10 14; -fx-background-radius: 10; -fx-border-color: #CBD5E1; -fx-border-radius: 10;");
+        distanceInfoCard.setMaxSize(VBox.USE_PREF_SIZE, VBox.USE_PREF_SIZE);
+        distanceInfoCard.setVisible(false);
+        StackPane.setAlignment(distanceInfoCard, Pos.BOTTOM_LEFT);
+        StackPane.setMargin(distanceInfoCard, new Insets(0, 0, 16, 16));
 
         Button zoomInBtn = new Button("+");
         Button zoomOutBtn = new Button("-");
@@ -102,7 +174,13 @@ public class MainPageController {
         StackPane.setAlignment(zoomControls, Pos.BOTTOM_RIGHT);
         StackPane.setMargin(zoomControls, new Insets(0, 16, 16, 0));
 
-        mapContainer.getChildren().addAll(mapPane, zoomControls);
+        mapContainer.getChildren().addAll(mapPane, distanceInfoCard, zoomControls);
+    }
+
+    private VBox createMetricColumn(String title, Label valueLabel) {
+        Label titleLbl = new Label(title);
+        titleLbl.setStyle("-fx-text-fill: #64748B; -fx-font-size: 11px;");
+        return new VBox(2, titleLbl, valueLabel);
     }
 
     private void loadMapDataAsync() {
@@ -114,23 +192,90 @@ public class MainPageController {
             mapPane.setGraph(graph);
 
             List<Location> pois = graph.getNamedPOIs();
+            updatingSelection = true;
             startComboBox.setItems(FXCollections.observableArrayList(pois));
             targetComboBox.setItems(FXCollections.observableArrayList(pois));
 
+            Location initialStart = null;
             if (!pois.isEmpty()) {
-                startComboBox.setValue(pois.get(0));
+                initialStart = loadSavedDefaultLocation(graph);
+                if (initialStart == null) {
+                    initialStart = pois.get(0);
+                }
+                startComboBox.setValue(initialStart);
+                mapPane.setSelectedEndpoints(initialStart, null);
             }
-            routeSummaryLabel.setText("Map ready (" + pois.size() + " locations loaded)");
+            updatingSelection = false;
+            routeSummaryLabel.setText(initialStart != null
+                    ? "Map ready • Start: " + initialStart.getName()
+                    : "Map ready (" + pois.size() + " locations loaded)");
+
+            Course pendingCourse = ScheduleRouteService.consumePendingCourse();
+            if (pendingCourse != null) {
+                routeToCourse(pendingCourse, null);
+                return;
+            }
 
             Long pendingTargetId = FavoritePlaceService.consumePendingTargetLocationId();
             if (pendingTargetId != null) {
                 Location favTarget = graph.getLocation(pendingTargetId);
                 if (favTarget != null) {
                     targetComboBox.setValue(favTarget);
-                    handleCalculateRoute();
                 }
             }
         }));
+    }
+
+    @FXML
+    protected void handleRouteToNextClass() {
+        if (campusGraph == null) {
+            return;
+        }
+        Scene scene = mapContainer.getScene();
+        if (scene == null || !(scene.getProperties().get(CourseService.class) instanceof CourseService courseService)) {
+            routeSummaryLabel.setText("Sign in to route to your next scheduled class.");
+            return;
+        }
+
+        routeSummaryLabel.setText("Checking your schedule...");
+        courseService.loadCourses().whenComplete((courses, error) -> Platform.runLater(() -> {
+            if (error != null || courses == null) {
+                routeSummaryLabel.setText("Could not load schedule. Open Schedule tab to refresh.");
+                return;
+            }
+            var status = ScheduleCalculator.calculate(courses);
+            if (status.nextCourse() == null) {
+                routeSummaryLabel.setText("No upcoming class found in your schedule.");
+                return;
+            }
+            routeToCourse(status.nextCourse(), status.minutesRemaining());
+        }));
+    }
+
+    private void routeToCourse(Course course, Long minutesRemaining) {
+        Location building = ScheduleRouteService.resolveBuildingLocation(campusGraph, course.getLocation());
+        if (building == null) {
+            routeSummaryLabel.setText("Could not match classroom '" + course.getLocation() + "' (" + course.getName() + ") to a campus building.");
+            return;
+        }
+
+        Location start = startComboBox.getValue();
+        if (start == null) {
+            routeSummaryLabel.setText("Select a start location first.");
+            return;
+        }
+
+        updatingSelection = true;
+        targetComboBox.setValue(building);
+        updatingSelection = false;
+
+        List<Location> path = campusGraph.findShortestPath(start.getId(), building.getId());
+        displayRouteResult(path, start, building);
+
+        String timeNote = (minutesRemaining != null)
+                ? " • Starts in " + ScheduleCalculator.formatRemaining(minutesRemaining)
+                : "";
+        routeSummaryLabel.setText(course.getName() + " (" + course.getLocation() + ") → " + routeSummaryLabel.getText() + timeNote);
     }
 
     @FXML
@@ -138,12 +283,12 @@ public class MainPageController {
         Location currentStart = startComboBox.getValue();
         Location currentTarget = targetComboBox.getValue();
 
+        updatingSelection = true;
         startComboBox.setValue(currentTarget);
         targetComboBox.setValue(currentStart);
+        updatingSelection = false;
 
-        if (currentStart != null && currentTarget != null) {
-            handleCalculateRoute();
-        }
+        onEndpointsChanged();
     }
 
     @FXML
@@ -198,6 +343,16 @@ public class MainPageController {
         findNearestByType(LocationType.RING_STOP, "ring stop");
     }
 
+    @FXML
+    protected void handleNearestLibrary() {
+        findNearestByType(LocationType.LIBRARY, "library");
+    }
+
+    @FXML
+    protected void handleNearestSmokingArea() {
+        findNearestByType(LocationType.SMOKING_AREA, "smoking area");
+    }
+
     private void findNearestByType(LocationType type, String label) {
         if (campusGraph == null) {
             return;
@@ -214,14 +369,27 @@ public class MainPageController {
             return;
         }
         Location destination = path.get(path.size() - 1);
+        updatingSelection = true;
         targetComboBox.setValue(destination);
+        updatingSelection = false;
         displayRouteResult(path, start, destination);
     }
 
     private void displayRouteResult(List<Location> path, Location start, Location target) {
+        double directMeters = calculator.realDistance(start, target);
+        String directFormatted = formatDistance(directMeters);
+
+        cardTitleLabel.setText(start.getName() + "  →  " + target.getName());
+        directDistanceValueLabel.setText(directFormatted);
+        distanceInfoCard.setVisible(true);
+
         if (path == null || path.isEmpty()) {
+            mapPane.setSelectedEndpoints(start, target);
             mapPane.setActiveRoute(null);
-            routeSummaryLabel.setText("No walking route found between these locations.");
+            walkingDistanceValueLabel.setText("No path");
+            durationValueLabel.setText("-");
+            stepsValueLabel.setText("-");
+            routeSummaryLabel.setText(String.format("%s → %s | Direct distance: %s (no walking path)", start.getName(), target.getName(), directFormatted));
             return;
         }
 
@@ -231,8 +399,23 @@ public class MainPageController {
         }
 
         int minutes = Math.max(1, (int) Math.round(totalMeters / 75.0));
+        int steps = (int) Math.round(totalMeters / 0.75);
+        String walkFormatted = formatDistance(totalMeters);
+
+        walkingDistanceValueLabel.setText(walkFormatted);
+        durationValueLabel.setText("~" + minutes + " min");
+        stepsValueLabel.setText("~" + steps);
+
         mapPane.setActiveRoute(path);
-        routeSummaryLabel.setText(String.format("%s → %s | %.0f m (~%d min)", start.getName(), target.getName(), totalMeters, minutes));
+        routeSummaryLabel.setText(String.format("%s → %s | Walking: %s (~%d min) • Direct: %s",
+                start.getName(), target.getName(), walkFormatted, minutes, directFormatted));
+    }
+
+    private String formatDistance(double meters) {
+        if (meters >= 1000.0) {
+            return String.format("%.2f km", meters / 1000.0);
+        }
+        return String.format("%.0f m", meters);
     }
 
     @FXML
@@ -259,6 +442,14 @@ public class MainPageController {
         ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Friends");
     }
 
+    @FXML
+    protected void showProfile() throws IOException {
+        Parent profileView = FXMLLoader.load(getClass().getResource("/ProfileView.fxml"));
+        var scene = navigationButton.getScene();
+        scene.setRoot(profileView);
+        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Profile");
+    }
+
     private void refreshFriendRequestBadge() {
         Scene scene = friendsButton.getScene();
         if (scene == null || loadingRequests) {
@@ -283,5 +474,72 @@ public class MainPageController {
                 friendRequestBadge.setManaged(count > 0);
             }
         }));
+    }
+
+    @FXML
+    protected void handleSaveDefaultStart() {
+        Location current = startComboBox.getValue();
+        if (current == null) {
+            routeSummaryLabel.setText("Select a start location first.");
+            return;
+        }
+        try {
+            java.nio.file.Files.writeString(MY_LOCATION_PATH, String.valueOf(current.getId()));
+            routeSummaryLabel.setText("📍 Saved '" + current.getName() + "' as your default start location.");
+        } catch (IOException e) {
+            routeSummaryLabel.setText("Could not save default location.");
+        }
+    }
+
+    @FXML
+    protected void handleUseSavedStart() {
+        if (campusGraph == null) {
+            return;
+        }
+        Location saved = loadSavedDefaultLocation(campusGraph);
+        if (saved == null) {
+            routeSummaryLabel.setText("No default location saved yet. Pick one and click 'Set Current Start as My Default'.");
+            return;
+        }
+        startComboBox.setValue(saved);
+        routeSummaryLabel.setText("📍 Start set to saved location: " + saved.getName());
+    }
+
+    @FXML
+    protected void refreshStartFavoritesMenu() {
+        if (favoritesStartMenu == null) {
+            return;
+        }
+        favoritesStartMenu.getItems().clear();
+        var favorites = favoriteService.getAllFavorites();
+        if (favorites.isEmpty()) {
+            javafx.scene.control.MenuItem emptyItem = new javafx.scene.control.MenuItem("No favorites yet");
+            emptyItem.setDisable(true);
+            favoritesStartMenu.getItems().add(emptyItem);
+            return;
+        }
+        for (var fav : favorites) {
+            javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem("★ " + fav.getName());
+            item.setOnAction(e -> {
+                if (campusGraph != null) {
+                    Location loc = campusGraph.getLocation(fav.getLocationId());
+                    if (loc != null) {
+                        startComboBox.setValue(loc);
+                    }
+                }
+            });
+            favoritesStartMenu.getItems().add(item);
+        }
+    }
+
+    private Location loadSavedDefaultLocation(CampusGraph graph) {
+        try {
+            if (java.nio.file.Files.exists(MY_LOCATION_PATH)) {
+                long id = Long.parseLong(java.nio.file.Files.readString(MY_LOCATION_PATH).trim());
+                return graph.getLocation(id);
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 }

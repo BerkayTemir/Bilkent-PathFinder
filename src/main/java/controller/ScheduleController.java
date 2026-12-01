@@ -12,6 +12,7 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
@@ -19,12 +20,18 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.util.Duration;
 import model.Course;
 import service.CourseService;
 import service.ScheduleCalculator;
+import service.ScheduleRouteService;
 
 public class ScheduleController extends MainPageController {
     // No static list: every new page loads only the signed-in account's courses.
@@ -49,6 +56,7 @@ public class ScheduleController extends MainPageController {
     @FXML
     public void initialize() {
         courseListView.setItems(courses);
+        setupCourseCellFactory();
         updateButtons();
         courseListView.getSelectionModel().selectedItemProperty().addListener((obs, old, selected) -> updateButtons());
         courseListView.sceneProperty().addListener((obs, oldScene, newScene) -> {
@@ -61,6 +69,60 @@ public class ScheduleController extends MainPageController {
             updateStatus();
             if (newScene != null) start(newScene);
         });
+    }
+
+    private void setupCourseCellFactory() {
+        courseListView.setCellFactory(list -> new ListCell<>() {
+            @Override
+            protected void updateItem(Course course, boolean empty) {
+                super.updateItem(course, empty);
+                if (empty || course == null) {
+                    setText(null);
+                    setGraphic(null);
+                    return;
+                }
+
+                Label nameLbl = new Label(course.getName());
+                nameLbl.setStyle("-fx-font-weight: bold; -fx-font-size: 13px; -fx-text-fill: #172B4D;");
+
+                String timeText = (course.getStartTime() != null) ? course.getStartTime().toString() : "";
+                String locText = (course.getLocation() != null && !course.getLocation().isBlank())
+                        ? course.getLocation()
+                        : "No classroom";
+                Label detailLbl = new Label(course.getDay() + " • " + timeText + " • " + locText);
+                detailLbl.setStyle("-fx-font-size: 12px; -fx-text-fill: #475569;");
+
+                VBox infoBox = new VBox(2, nameLbl, detailLbl);
+
+                Region spacer = new Region();
+                HBox.setHgrow(spacer, Priority.ALWAYS);
+
+                Button routeBtn = new Button("Route →");
+                routeBtn.setStyle("-fx-background-color: #1E3A8A; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-background-radius: 6; -fx-padding: 5 11 5 11;");
+                routeBtn.setOnAction(e -> {
+                    ScheduleRouteService.setPendingCourse(course);
+                    try {
+                        openNavigationView();
+                    } catch (IOException ex) {
+                        syncLabel.setText("Could not open map view.");
+                    }
+                });
+
+                HBox row = new HBox(10, infoBox, spacer, routeBtn);
+                row.setAlignment(Pos.CENTER_LEFT);
+                row.setStyle("-fx-padding: 4 2 4 2;");
+
+                setText(null);
+                setGraphic(row);
+            }
+        });
+    }
+
+    private void openNavigationView() throws IOException {
+        Parent mainView = FXMLLoader.load(getClass().getResource("/MainView.fxml"));
+        Scene scene = courseListView.getScene();
+        scene.setRoot(mainView);
+        ((javafx.stage.Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Navigation");
     }
 
     private void start(Scene scene) {
