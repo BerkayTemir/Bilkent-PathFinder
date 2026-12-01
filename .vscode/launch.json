@@ -4,6 +4,13 @@
   "configurations": [
     {
       "type": "java",
+      "name": "App",
+      "request": "launch",
+      "mainClass": "com.bilkent.App",
+      "projectName": "pathfinder"
+    },
+    {
+      "type": "java",
       "name": "test",
       "request": "launch",
       "mainClass": "service.test",
