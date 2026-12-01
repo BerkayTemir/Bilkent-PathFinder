@@ -14,7 +14,13 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class MapDataLoader {
+    private static CampusGraph cachedGraph;
+
     public CampusGraph loadBilkentMap() {
+        if (cachedGraph != null) {
+            return cachedGraph;
+        }
+
         Path mapFilePath = Paths.get("bilkent_map_data.json");
         String jsonData = "";
 
@@ -34,6 +40,9 @@ public class MapDataLoader {
                         "way[highway=steps](39.86,32.73,39.88,32.76);" +
                         "way[highway=pedestrian](39.86,32.73,39.88,32.76);" +
                         "way[highway=crossing](39.86,32.73,39.88,32.76);" +
+                        "way[highway=service](39.86,32.73,39.88,32.76);" +
+                        "way[highway=residential](39.86,32.73,39.88,32.76);" +
+                        "way[highway=unclassified](39.86,32.73,39.88,32.76);" +
                         "node[highway=bus_stop](39.86,32.73,39.88,32.76);" +
                         "node[amenity](39.86,32.73,39.88,32.76);" +
                         "way[building](39.86,32.73,39.88,32.76);" +
@@ -93,34 +102,40 @@ public class MapDataLoader {
                         continue;
                     }
                     JSONArray nodes = element.getJSONArray("nodes");
+                    JSONObject tags = element.optJSONObject("tags");
 
-                    if (element.has("tags")) {
-                        JSONObject tags = element.getJSONObject("tags");
-                        LocationType locType = determineType(tags);
+                    if (tags != null && tags.has("highway")) {
+                        for (int j = 0; j < nodes.length() - 1; j++) {
+                            long fromId = nodes.getLong(j);
+                            long toId = nodes.getLong(j + 1);
 
-                        if (locType != LocationType.PATH_NODE) {
-                            long firstNodeId = nodes.getLong(0);
-                            Location cornerNode = campus.getLocation(firstNodeId);
-                            long wayId = element.getLong("id");
+                            Location fromNode = campus.getLocation(fromId);
+                            Location toNode = campus.getLocation(toId);
 
-                            if (cornerNode != null && campus.getLocation(wayId) == null) {
-                                String name = tags.optString("name", "İsimsiz Bina");
-                                Location buildingPoi = new Location(wayId, cornerNode.getLon(), cornerNode.getLat(), name, locType);
-                                campus.addLocation(buildingPoi);
+                            if (fromNode != null && toNode != null) {
+                                double realDist = calc.realDistance(fromNode, toNode);
+                                campus.addEdge(fromNode, toNode, realDist);
                             }
                         }
-                    }
-
-                    for (int j = 0; j < nodes.length() - 1; j++) {
-                        long fromId = nodes.getLong(j);
-                        long toId = nodes.getLong(j + 1);
-
-                        Location fromNode = campus.getLocation(fromId);
-                        Location toNode = campus.getLocation(toId);
-
-                        if (fromNode != null && toNode != null) {
-                            double realDist = calc.realDistance(fromNode, toNode);
-                            campus.addEdge(fromNode, toNode, realDist);
+                    } else if (tags != null) {
+                        LocationType locType = determineType(tags);
+                        if (locType != LocationType.PATH_NODE) {
+                            double sumLat = 0, sumLon = 0;
+                            int count = 0;
+                            for (int j = 0; j < nodes.length(); j++) {
+                                Location corner = campus.getLocation(nodes.getLong(j));
+                                if (corner != null) {
+                                    sumLat += corner.getLat();
+                                    sumLon += corner.getLon();
+                                    count++;
+                                }
+                            }
+                            long wayId = element.getLong("id");
+                            if (count > 0 && campus.getLocation(wayId) == null) {
+                                String name = tags.optString("name", "Unnamed Building");
+                                Location buildingPoi = new Location(wayId, sumLon / count, sumLat / count, name, locType);
+                                campus.addLocation(buildingPoi);
+                            }
                         }
                     }
                 }
@@ -129,10 +144,8 @@ public class MapDataLoader {
             System.out.println("ERROR: " + e.getMessage());
         }
 
-        // İleride gerçek SİA koordinatlarını buraya ekleyebilirsin:
-        // campus.addLocation(new Location(999900001L, 32.7495, 39.8705, "Merkez Kütüphane SİA", LocationType.SMOKING_AREA));
-
         campus.connectPOIsToPaths(calc);
+        cachedGraph = campus;
         return campus;
     }
 

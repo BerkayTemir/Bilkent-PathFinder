@@ -53,7 +53,7 @@ public class CampusGraph {
             if (loc.getType() != LocationType.PATH_NODE
                     && loc.getName() != null
                     && !loc.getName().equals("No Name")
-                    && !loc.getName().equals("İsimsiz Bina")) {
+                    && !loc.getName().equals("Unnamed Building")) {
                 result.add(loc);
             }
         }
@@ -72,13 +72,14 @@ public class CampusGraph {
     }
 
     public void connectPOIsToPaths(Calculator calc) {
-        List<Location> pathNodes = new ArrayList<>();
+        List<Location> activeRoadNodes = new ArrayList<>();
         List<Location> pois = new ArrayList<>();
 
         for (Location loc : locations.values()) {
-            if (loc.getType() == LocationType.PATH_NODE) {
-                pathNodes.add(loc);
-            } else {
+            List<Edge> nodeEdges = edges.get(loc);
+            if (loc.getType() == LocationType.PATH_NODE && nodeEdges != null && !nodeEdges.isEmpty()) {
+                activeRoadNodes.add(loc);
+            } else if (loc.getType() != LocationType.PATH_NODE) {
                 pois.add(loc);
             }
         }
@@ -87,11 +88,11 @@ public class CampusGraph {
             Location closestPath = null;
             double minDistance = Double.MAX_VALUE;
 
-            for (Location pathNode : pathNodes) {
-                double currDistance = calc.realDistance(poi, pathNode);
+            for (Location roadNode : activeRoadNodes) {
+                double currDistance = calc.realDistance(poi, roadNode);
                 if (currDistance < minDistance) {
                     minDistance = currDistance;
-                    closestPath = pathNode;
+                    closestPath = roadNode;
                 }
             }
 
@@ -100,7 +101,7 @@ public class CampusGraph {
             }
         }
 
-        System.out.println("All POIs are connected with roads successfully.");
+        System.out.println("All POIs are connected with active roads (" + activeRoadNodes.size() + " road nodes).");
     }
 
     public List<Location> findShortestPath(long startId, long targetId) {

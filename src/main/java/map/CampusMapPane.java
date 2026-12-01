@@ -1,5 +1,6 @@
 package map;
 
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -8,73 +9,84 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
-import javafx.geometry.Point2D;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.Image;
-import javafx.scene.input.MouseEvent;
-import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
-import javafx.scene.shape.StrokeLineCap;
-import javafx.scene.shape.StrokeLineJoin;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 
 public class CampusMapPane extends Pane {
 
-    private final Canvas canvas;
+    // Bilkent Campus Boundaries (matches MapDataLoader)
+    private static final double MIN_LAT = 39.8600;
+    private static final double MAX_LAT = 39.8820;
+    private static final double MIN_LON = 32.7320;
+    private static final double MAX_LON = 32.7620;
+
+    private static final double DEFAULT_CENTER_LAT = 39.8685;
+    private static final double DEFAULT_CENTER_LON = 32.7485;
+    private static final int DEFAULT_ZOOM = 16;
+    private static final int MIN_ZOOM = 15;
+    private static final int MAX_ZOOM = 19;
+    private static final int TILE_SIZE = 256;
+
+    private final Canvas canvas = new Canvas();
+    private final Map<String, Image> tileCache = new ConcurrentHashMap<>();
+    private final Map<String, Boolean> pendingTiles = new ConcurrentHashMap<>();
+    private final ExecutorService tileExecutor = Executors.newFixedThreadPool(4, r -> {
+        Thread t = new Thread(r, "osm-tile-loader");
+        t.setDaemon(true);
+        return t;
+    });
+    private final HttpClient httpClient = HttpClient.newHttpClient();
+
     private CampusGraph graph;
-    private List<Location> activeRoute = Collections.emptyList();
-    private Location hoveredLocation = null;
+    private List<Location> activeRoute = new ArrayList<>();
+    private Location selectedLocation;
     private Consumer<Location> onLocationSelected;
 
-    // Web Mercator viewport state (centered on Bilkent Main Campus)
-    private double centerLon = 32.7485;
-    private double centerLat = 39.8695;
-    private double zoom = 16.0;
+    private double centerLat = DEFAULT_CENTER_LAT;
+    private double centerLon = DEFAULT_CENTER_LON;
+    private int zoom = DEFAULT_ZOOM;
 
     private double dragStartX;
     private double dragStartY;
     private boolean dragged;
 
-    private final Map<String, Image> tileCache = new ConcurrentHashMap<>();
-    private final Set<String> loadingTiles = ConcurrentHashMap.newKeySet();
-    private final HttpClient httpClient = HttpClient.newHttpClient();
-
     public CampusMapPane() {
-        canvas = new Canvas();
         getChildren().add(canvas);
-
         canvas.widthProperty().bind(widthProperty());
         canvas.heightProperty().bind(heightProperty());
 
-        widthProperty().addListener((obs, o, n) -> redraw());
-        heightProperty().addListener((obs, o, n) -> redraw());
+        widthProperty().addListener((obs, o, n) -> draw());
+        heightProperty().addListener((obs, o, n) -> draw());
 
         setupInteractions();
     }
 
     public void setGraph(CampusGraph graph) {
         this.graph = graph;
-        redraw();
+        draw();
     }
 
     public void setActiveRoute(List<Location> route) {
-        this.activeRoute = (route == null) ? Collections.emptyList() : new ArrayList<>(route);
+        this.activeRoute = (route != null) ? new ArrayList<>(route) : new ArrayList<>();
         if (!this.activeRoute.isEmpty()) {
-            centerOnRoute();
+            Location mid = this.activeRoute.get(this.activeRoute.size() / 2);
+            centerLat = clamp(mid.getLat(), MIN_LAT, MAX_LAT);
+            centerLon = clamp(mid.getLon(), MIN_LON, MAX_LON);
         }
-        redraw();
+        draw();
     }
 
     public void setOnLocationSelected(Consumer<Location> listener) {
@@ -82,97 +94,82 @@ public class CampusMapPane extends Pane {
     }
 
     public void zoomIn() {
-        zoom = Math.min(18.5, zoom + 0.5);
-        redraw();
+        if (zoom < MAX_ZOOM) {
+            zoom++;
+            draw();
+        }
     }
 
     public void zoomOut() {
-        zoom = Math.max(14.0, zoom - 0.5);
-        redraw();
+        if (zoom > MIN_ZOOM) {
+            zoom--;
+            draw();
+        }
     }
 
     public void resetView() {
-        centerLon = 32.7485;
-        centerLat = 39.8695;
-        zoom = 16.0;
-        redraw();
-    }
-
-    private void centerOnRoute() {
-        double minLat = Double.MAX_VALUE, maxLat = -Double.MAX_VALUE;
-        double minLon = Double.MAX_VALUE, maxLon = -Double.MAX_VALUE;
-        for (Location loc : activeRoute) {
-            minLat = Math.min(minLat, loc.getLat());
-            maxLat = Math.max(maxLat, loc.getLat());
-            minLon = Math.min(minLon, loc.getLon());
-            maxLon = Math.max(maxLon, loc.getLon());
-        }
-        centerLat = (minLat + maxLat) / 2.0;
-        centerLon = (minLon + maxLon) / 2.0;
+        centerLat = DEFAULT_CENTER_LAT;
+        centerLon = DEFAULT_CENTER_LON;
+        zoom = DEFAULT_ZOOM;
+        draw();
     }
 
     private void setupInteractions() {
-        addEventHandler(ScrollEvent.SCROLL, event -> {
-            double delta = event.getDeltaY() > 0 ? 0.4 : -0.4;
-            zoom = Math.max(14.0, Math.min(18.5, zoom + delta));
-            redraw();
-            event.consume();
-        });
-
-        addEventHandler(MouseEvent.MOUSE_PRESSED, event -> {
-            dragStartX = event.getX();
-            dragStartY = event.getY();
+        setOnMousePressed(e -> {
+            dragStartX = e.getX();
+            dragStartY = e.getY();
             dragged = false;
         });
 
-        addEventHandler(MouseEvent.MOUSE_DRAGGED, event -> {
-            double dx = event.getX() - dragStartX;
-            double dy = event.getY() - dragStartY;
+        setOnMouseDragged(e -> {
+            double dx = e.getX() - dragStartX;
+            double dy = e.getY() - dragStartY;
             if (Math.hypot(dx, dy) > 3) {
                 dragged = true;
             }
-            dragStartX = event.getX();
-            dragStartY = event.getY();
+            dragStartX = e.getX();
+            dragStartY = e.getY();
 
-            double scale = Math.pow(2, zoom) * 256.0;
-            double worldCenterX = lonToNormX(centerLon) * scale - dx;
-            double worldCenterY = latToNormY(centerLat) * scale - dy;
+            double scale = TILE_SIZE * Math.pow(2, zoom);
+            double lonDelta = (dx / scale) * 360.0;
+            double latRad = Math.toRadians(centerLat);
+            double latDelta = (dy / scale) * 360.0 * Math.cos(latRad);
 
-            centerLon = normXToLon(worldCenterX / scale);
-            centerLat = normYToLat(worldCenterY / scale);
-            redraw();
+            centerLon = clamp(centerLon - lonDelta, MIN_LON, MAX_LON);
+            centerLat = clamp(centerLat + latDelta, MIN_LAT, MAX_LAT);
+            draw();
         });
 
-        addEventHandler(MouseEvent.MOUSE_MOVED, event -> {
-            Location nearest = findPOIAt(event.getX(), event.getY(), 11.0);
-            if (nearest != hoveredLocation) {
-                hoveredLocation = nearest;
-                redraw();
+        setOnMouseClicked(e -> {
+            if (dragged || graph == null) {
+                return;
             }
-        });
-
-        addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
-            if (!dragged) {
-                Location clicked = findPOIAt(event.getX(), event.getY(), 12.0);
-                if (clicked != null && onLocationSelected != null) {
+            Location clicked = findNearestPoiAt(e.getX(), e.getY(), 16.0);
+            if (clicked != null) {
+                selectedLocation = clicked;
+                draw();
+                if (onLocationSelected != null) {
                     onLocationSelected.accept(clicked);
                 }
             }
         });
+
+        setOnScroll(e -> {
+            if (e.getDeltaY() > 0) {
+                zoomIn();
+            } else if (e.getDeltaY() < 0) {
+                zoomOut();
+            }
+        });
     }
 
-    private Location findPOIAt(double screenX, double screenY, double radius) {
-        if (graph == null) {
-            return null;
-        }
+    private Location findNearestPoiAt(double mouseX, double mouseY, double maxPixelRadius) {
         Location best = null;
-        double bestDist = radius;
-        for (Location loc : graph.getLocations().values()) {
-            if (loc.getType() == LocationType.PATH_NODE || loc.getName().equals("No Name")) {
-                continue;
-            }
-            Point2D pt = toScreen(loc.getLon(), loc.getLat());
-            double d = pt.distance(screenX, screenY);
+        double bestDist = maxPixelRadius;
+
+        for (Location loc : graph.getNamedPOIs()) {
+            double[] px = latLonToScreen(loc.getLat(), loc.getLon());
+            double d = Math.hypot(px[0] - mouseX, px[1] - mouseY);
             if (d < bestDist) {
                 bestDist = d;
                 best = loc;
@@ -181,7 +178,7 @@ public class CampusMapPane extends Pane {
         return best;
     }
 
-    public void redraw() {
+    private void draw() {
         double w = canvas.getWidth();
         double h = canvas.getHeight();
         if (w <= 0 || h <= 0) {
@@ -189,164 +186,197 @@ public class CampusMapPane extends Pane {
         }
 
         GraphicsContext gc = canvas.getGraphicsContext2D();
-        gc.clearRect(0, 0, w, h);
-        gc.setFill(Color.web("#EFF6FF"));
+        gc.setFill(Color.web("#E2E8F0"));
         gc.fillRect(0, 0, w, h);
 
-        drawTiles(gc, w, h);
-
-        if (graph == null) {
-            gc.setFill(Color.web("#1E3A8A"));
-            gc.setFont(Font.font("System", FontWeight.BOLD, 14));
-            gc.fillText("Harita verileri yükleniyor...", 24, 36);
-            return;
-        }
-
-        // 1. Vektör yol ağı (yakınlaştırınca belirginleşir)
-        if (zoom >= 15.5) {
-            gc.setStroke(Color.rgb(30, 58, 138, 0.18));
-            gc.setLineWidth(1.2);
-            for (List<Edge> edgeList : graph.getEdges().values()) {
-                for (Edge edge : edgeList) {
-                    Point2D p1 = toScreen(edge.getFrom().getLon(), edge.getFrom().getLat());
-                    Point2D p2 = toScreen(edge.getTo().getLon(), edge.getTo().getLat());
-                    if ((p1.getX() < -50 && p2.getX() < -50) || (p1.getX() > w + 50 && p2.getX() > w + 50)) {
-                        continue;
-                    }
-                    gc.strokeLine(p1.getX(), p1.getY(), p2.getX(), p2.getY());
-                }
-            }
-        }
-
-        // 2. POI Noktaları (Kafe, Akademik Bina, Yurt, Durak, SİA)
-        for (Location loc : graph.getLocations().values()) {
-            if (loc.getType() == LocationType.PATH_NODE || loc.getName().equals("No Name")) {
-                continue;
-            }
-            Point2D p = toScreen(loc.getLon(), loc.getLat());
-            if (p.getX() < -20 || p.getX() > w + 20 || p.getY() < -20 || p.getY() > h + 20) {
-                continue;
-            }
-
-            Color c = getColorForType(loc.getType());
-            double r = (loc == hoveredLocation) ? 7.5 : 4.8;
-
-            gc.setFill(Color.WHITE);
-            gc.fillOval(p.getX() - r - 1.5, p.getY() - r - 1.5, (r + 1.5) * 2, (r + 1.5) * 2);
-            gc.setFill(c);
-            gc.fillOval(p.getX() - r, p.getY() - r, r * 2, r * 2);
-        }
-
-        // 3. Aktif Dijkstra Rotası
-        if (activeRoute.size() >= 2) {
-            gc.setLineCap(StrokeLineCap.ROUND);
-            gc.setLineJoin(StrokeLineJoin.ROUND);
-
-            // Dış parlama çizgisi
-            gc.setStroke(Color.rgb(59, 111, 196, 0.35));
-            gc.setLineWidth(9.0);
-            strokeRoute(gc);
-
-            // Ana rota çizgisi
-            gc.setStroke(Color.web("#1E3A8A"));
-            gc.setLineWidth(4.5);
-            strokeRoute(gc);
-
-            // Başlangıç ve Bitiş Pinleri
-            Point2D startPt = toScreen(activeRoute.get(0).getLon(), activeRoute.get(0).getLat());
-            Point2D endPt = toScreen(activeRoute.get(activeRoute.size() - 1).getLon(), activeRoute.get(activeRoute.size() - 1).getLat());
-
-            drawPin(gc, startPt, Color.web("#10B981"), "Başlangıç");
-            drawPin(gc, endPt, Color.web("#EF4444"), activeRoute.get(activeRoute.size() - 1).getName());
-        }
-
-        // 4. Hover Etiketi (Tooltip)
-        if (hoveredLocation != null) {
-            Point2D p = toScreen(hoveredLocation.getLon(), hoveredLocation.getLat());
-            String label = hoveredLocation.getName() + " (" + hoveredLocation.getType() + ")";
-            double boxW = label.length() * 6.8 + 18;
-            double boxX = Math.min(w - boxW - 10, p.getX() + 10);
-            double boxY = Math.max(10, p.getY() - 28);
-
-            gc.setFill(Color.web("#172B4D"));
-            gc.fillRoundRect(boxX, boxY, boxW, 24, 8, 8);
-            gc.setFill(Color.WHITE);
-            gc.setFont(Font.font("System", FontWeight.SEMI_BOLD, 12));
-            gc.fillText(label, boxX + 9, boxY + 16);
-        }
+        drawBaseTiles(gc, w, h);
+        drawCampusBoundary(gc, w, h);
+        drawWalkablePaths(gc);
+        drawActiveRoute(gc);
+        drawPOIs(gc);
     }
 
-    private void strokeRoute(GraphicsContext gc) {
-        for (int i = 0; i < activeRoute.size() - 1; i++) {
-            Point2D p1 = toScreen(activeRoute.get(i).getLon(), activeRoute.get(i).getLat());
-            Point2D p2 = toScreen(activeRoute.get(i + 1).getLon(), activeRoute.get(i + 1).getLat());
-            gc.strokeLine(p1.getX(), p1.getY(), p2.getX(), p2.getY());
-        }
-    }
+    private void drawBaseTiles(GraphicsContext gc, double w, double h) {
+        double centerWorldX = lonToWorldX(centerLon, zoom);
+        double centerWorldY = latToWorldY(centerLat, zoom);
 
-    private void drawPin(GraphicsContext gc, Point2D pt, Color color, String text) {
-        gc.setFill(Color.WHITE);
-        gc.fillOval(pt.getX() - 9, pt.getY() - 9, 18, 18);
-        gc.setFill(color);
-        gc.fillOval(pt.getX() - 6.5, pt.getY() - 6.5, 13, 13);
+        double topLeftWorldX = centerWorldX - (w / 2.0) / TILE_SIZE;
+        double topLeftWorldY = centerWorldY - (h / 2.0) / TILE_SIZE;
 
-        gc.setFill(Color.web("#172B4D"));
-        gc.setFont(Font.font("System", FontWeight.BOLD, 12));
-        gc.fillText(text, pt.getX() + 11, pt.getY() + 4);
-    }
-
-    private void drawTiles(GraphicsContext gc, double w, double h) {
-        int tileZoom = (int) Math.round(zoom);
-        tileZoom = Math.max(14, Math.min(18, tileZoom));
-
-        double totalScale = Math.pow(2, zoom) * 256.0;
-        double tileScale = Math.pow(2, zoom - tileZoom) * 256.0;
-
-        double centerWorldX = lonToNormX(centerLon) * totalScale;
-        double centerWorldY = latToNormY(centerLat) * totalScale;
-
-        double topLeftX = centerWorldX - w / 2.0;
-        double topLeftY = centerWorldY - h / 2.0;
-
-        int minTileX = (int) Math.floor(topLeftX / tileScale);
-        int maxTileX = (int) Math.floor((topLeftX + w) / tileScale);
-        int minTileY = (int) Math.floor(topLeftY / tileScale);
-        int maxTileY = (int) Math.floor((topLeftY + h) / tileScale);
-
-        int maxIndex = (1 << tileZoom) - 1;
+        int minTileX = (int) Math.floor(topLeftWorldX);
+        int minTileY = (int) Math.floor(topLeftWorldY);
+        int maxTileX = (int) Math.floor(topLeftWorldX + w / TILE_SIZE);
+        int maxTileY = (int) Math.floor(topLeftWorldY + h / TILE_SIZE);
+        int numTiles = 1 << zoom;
 
         for (int tx = minTileX; tx <= maxTileX; tx++) {
             for (int ty = minTileY; ty <= maxTileY; ty++) {
-                if (tx < 0 || ty < 0 || tx > maxIndex || ty > maxIndex) {
+                if (ty < 0 || ty >= numTiles) {
                     continue;
                 }
-                Image img = getTile(tileZoom, tx, ty);
-                double drawX = tx * tileScale - topLeftX;
-                double drawY = ty * tileScale - topLeftY;
-                if (img != null && !img.isError()) {
-                    gc.drawImage(img, drawX, drawY, tileScale + 0.5, tileScale + 0.5);
+                int wrappedX = ((tx % numTiles) + numTiles) % numTiles;
+                double screenX = (tx - topLeftWorldX) * TILE_SIZE;
+                double screenY = (ty - topLeftWorldY) * TILE_SIZE;
+
+                Image tile = getTileImage(zoom, wrappedX, ty);
+                if (tile != null) {
+                    gc.drawImage(tile, screenX, screenY, TILE_SIZE, TILE_SIZE);
                 }
             }
         }
     }
 
-    private Image getTile(int z, int x, int y) {
+    private void drawCampusBoundary(GraphicsContext gc, double w, double h) {
+        double[] topLeft = latLonToScreen(MAX_LAT, MIN_LON);
+        double[] bottomRight = latLonToScreen(MIN_LAT, MAX_LON);
+
+        double boxX = topLeft[0];
+        double boxY = topLeft[1];
+        double boxW = bottomRight[0] - topLeft[0];
+        double boxH = bottomRight[1] - topLeft[1];
+
+        gc.setFill(Color.rgb(15, 23, 42, 0.14));
+        if (boxY > 0) {
+            gc.fillRect(0, 0, w, Math.min(h, boxY));
+        }
+        if (boxY + boxH < h) {
+            double startY = Math.max(0, boxY + boxH);
+            gc.fillRect(0, startY, w, h - startY);
+        }
+        double midTop = Math.max(0, boxY);
+        double midBottom = Math.min(h, boxY + boxH);
+        if (midBottom > midTop) {
+            if (boxX > 0) {
+                gc.fillRect(0, midTop, Math.min(w, boxX), midBottom - midTop);
+            }
+            if (boxX + boxW < w) {
+                double startX = Math.max(0, boxX + boxW);
+                gc.fillRect(startX, midTop, w - startX, midBottom - midTop);
+            }
+        }
+
+        gc.save();
+        gc.setStroke(Color.web("#1E3A8A", 0.75));
+        gc.setLineWidth(2.2);
+        gc.setLineDashes(10, 6);
+        gc.strokeRect(boxX, boxY, boxW, boxH);
+        gc.restore();
+
+        gc.setFill(Color.web("#1E3A8A"));
+        gc.setFont(Font.font("System", FontWeight.BOLD, 12));
+        gc.fillText("Bilkent University Campus Boundary", boxX + 8, boxY - 6);
+    }
+
+    private void drawWalkablePaths(GraphicsContext gc) {
+        if (graph == null) {
+            return;
+        }
+        gc.setStroke(Color.web("#64748B", 0.25));
+        gc.setLineWidth(1.2);
+
+        for (Map.Entry<Location, List<Edge>> entry : graph.getEdges().entrySet()) {
+            Location from = entry.getKey();
+            if (from.getType() != LocationType.PATH_NODE) {
+                continue;
+            }
+            double[] p1 = latLonToScreen(from.getLat(), from.getLon());
+            for (Edge edge : entry.getValue()) {
+                Location to = edge.getTo();
+                if (to.getType() != LocationType.PATH_NODE || from.getId() > to.getId()) {
+                    continue;
+                }
+                double[] p2 = latLonToScreen(to.getLat(), to.getLon());
+                gc.strokeLine(p1[0], p1[1], p2[0], p2[1]);
+            }
+        }
+    }
+
+    private void drawActiveRoute(GraphicsContext gc) {
+        if (activeRoute == null || activeRoute.size() < 2) {
+            return;
+        }
+
+        gc.setStroke(Color.web("#1E3A8A"));
+        gc.setLineWidth(4.5);
+
+        for (int i = 0; i < activeRoute.size() - 1; i++) {
+            Location a = activeRoute.get(i);
+            Location b = activeRoute.get(i + 1);
+            double[] p1 = latLonToScreen(a.getLat(), a.getLon());
+            double[] p2 = latLonToScreen(b.getLat(), b.getLon());
+            gc.strokeLine(p1[0], p1[1], p2[0], p2[1]);
+        }
+
+        Location start = activeRoute.get(0);
+        Location end = activeRoute.get(activeRoute.size() - 1);
+        drawPin(gc, start, Color.web("#16A34A"), "START");
+        drawPin(gc, end, Color.web("#DC2626"), "TARGET");
+    }
+
+    private void drawPOIs(GraphicsContext gc) {
+        if (graph == null) {
+            return;
+        }
+        gc.setFont(Font.font("System", FontWeight.BOLD, 10));
+
+        for (Location loc : graph.getNamedPOIs()) {
+            double[] px = latLonToScreen(loc.getLat(), loc.getLon());
+            if (px[0] < -20 || px[0] > canvas.getWidth() + 20 || px[1] < -20 || px[1] > canvas.getHeight() + 20) {
+                continue;
+            }
+
+            Color color = switch (loc.getType()) {
+                case CAFE_DINING -> Color.web("#D97706");
+                case DORM -> Color.web("#059669");
+                case LIBRARY -> Color.web("#7C3AED");
+                case RING_STOP -> Color.web("#2563EB");
+                case SMOKING_AREA -> Color.web("#475569");
+                default -> Color.web("#1E3A8A");
+            };
+
+            double r = (selectedLocation != null && selectedLocation.getId() == loc.getId()) ? 6.5 : 4.2;
+            gc.setFill(color);
+            gc.fillOval(px[0] - r, px[1] - r, r * 2, r * 2);
+            gc.setStroke(Color.WHITE);
+            gc.setLineWidth(1.2);
+            gc.strokeOval(px[0] - r, px[1] - r, r * 2, r * 2);
+
+            if (zoom >= 17) {
+                gc.setFill(Color.web("#0F172A"));
+                gc.fillText(loc.getName(), px[0] + 7, px[1] + 3);
+            }
+        }
+    }
+
+    private void drawPin(GraphicsContext gc, Location loc, Color color, String badge) {
+        double[] px = latLonToScreen(loc.getLat(), loc.getLon());
+        gc.setFill(color);
+        gc.fillOval(px[0] - 8, px[1] - 8, 16, 16);
+        gc.setStroke(Color.WHITE);
+        gc.setLineWidth(2);
+        gc.strokeOval(px[0] - 8, px[1] - 8, 16, 16);
+
+        gc.setFont(Font.font("System", FontWeight.BOLD, 11));
+        gc.fillText(badge + ": " + loc.getName(), px[0] + 11, px[1] + 4);
+    }
+
+    private Image getTileImage(int z, int x, int y) {
         String key = z + "/" + x + "/" + y;
         Image cached = tileCache.get(key);
         if (cached != null) {
             return cached;
         }
-
-        Path localPath = Paths.get("map_tiles", String.valueOf(z), String.valueOf(x), y + ".png");
-        if (Files.exists(localPath)) {
-            Image img = new Image(localPath.toUri().toString());
-            tileCache.put(key, img);
-            return img;
+        if (pendingTiles.putIfAbsent(key, true) != null) {
+            return null;
         }
 
-        if (loadingTiles.add(key)) {
-            CompletableFuture.runAsync(() -> {
-                try {
+        tileExecutor.submit(() -> {
+            try {
+                Path cacheFile = Paths.get("map_tiles", String.valueOf(z), String.valueOf(x), y + ".png");
+                byte[] bytes;
+                if (Files.exists(cacheFile)) {
+                    bytes = Files.readAllBytes(cacheFile);
+                } else {
                     String url = "https://tile.openstreetmap.org/" + z + "/" + x + "/" + y + ".png";
                     HttpRequest req = HttpRequest.newBuilder()
                             .uri(URI.create(url))
@@ -354,56 +384,48 @@ public class CampusMapPane extends Pane {
                             .GET()
                             .build();
                     HttpResponse<byte[]> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofByteArray());
-                    if (resp.statusCode() == 200) {
-                        Files.createDirectories(localPath.getParent());
-                        Files.write(localPath, resp.body());
-                        Image loaded = new Image(localPath.toUri().toString());
-                        tileCache.put(key, loaded);
-                        Platform.runLater(this::redraw);
+                    if (resp.statusCode() != 200) {
+                        return;
                     }
-                } catch (Exception ignored) {
-                } finally {
-                    loadingTiles.remove(key);
+                    bytes = resp.body();
+                    Files.createDirectories(cacheFile.getParent());
+                    Files.write(cacheFile, bytes);
                 }
-            });
-        }
+
+                Image fxImage = new Image(new ByteArrayInputStream(bytes));
+                if (!fxImage.isError()) {
+                    tileCache.put(key, fxImage);
+                    Platform.runLater(this::draw);
+                }
+            } catch (Exception ignored) {
+            } finally {
+                pendingTiles.remove(key);
+            }
+        });
         return null;
     }
 
-    private Point2D toScreen(double lon, double lat) {
-        double scale = Math.pow(2, zoom) * 256.0;
-        double x = (lonToNormX(lon) - lonToNormX(centerLon)) * scale + canvas.getWidth() / 2.0;
-        double y = (latToNormY(lat) - latToNormY(centerLat)) * scale + canvas.getHeight() / 2.0;
-        return new Point2D(x, y);
+    private double[] latLonToScreen(double lat, double lon) {
+        double centerWorldX = lonToWorldX(centerLon, zoom);
+        double centerWorldY = latToWorldY(centerLat, zoom);
+        double targetWorldX = lonToWorldX(lon, zoom);
+        double targetWorldY = latToWorldY(lat, zoom);
+
+        double x = (canvas.getWidth() / 2.0) + (targetWorldX - centerWorldX) * TILE_SIZE;
+        double y = (canvas.getHeight() / 2.0) + (targetWorldY - centerWorldY) * TILE_SIZE;
+        return new double[]{x, y};
     }
 
-    private double lonToNormX(double lon) {
-        return (lon + 180.0) / 360.0;
+    private double lonToWorldX(double lon, int z) {
+        return ((lon + 180.0) / 360.0) * (1 << z);
     }
 
-    private double latToNormY(double lat) {
+    private double latToWorldY(double lat, int z) {
         double rad = Math.toRadians(lat);
-        return (1.0 - Math.log(Math.tan(rad) + 1.0 / Math.cos(rad)) / Math.PI) / 2.0;
+        return (1.0 - Math.log(Math.tan(rad) + (1.0 / Math.cos(rad))) / Math.PI) / 2.0 * (1 << z);
     }
 
-    private double normXToLon(double x) {
-        return x * 360.0 - 180.0;
-    }
-
-    private double normYToLat(double y) {
-        double n = Math.PI - 2.0 * Math.PI * y;
-        return Math.toDegrees(Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))));
-    }
-
-    private Color getColorForType(LocationType type) {
-        return switch (type) {
-            case CAFE_DINING -> Color.web("#F59E0B");       // Turuncu
-            case ACADEMIC_BUILDING -> Color.web("#2563EB"); // Mavi
-            case DORM -> Color.web("#10B981");              // Yeşil
-            case LIBRARY -> Color.web("#8B5CF6");           // Mor
-            case RING_STOP -> Color.web("#06B6D4");         // Turkuaz
-            case SMOKING_AREA -> Color.web("#EF4444");      // Kırmızı
-            default -> Color.web("#64748B");
-        };
+    private double clamp(double val, double min, double max) {
+        return Math.max(min, Math.min(max, val));
     }
 }

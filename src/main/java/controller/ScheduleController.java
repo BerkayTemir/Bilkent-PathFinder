@@ -1,9 +1,10 @@
 package controller;
 
 import java.io.IOException;
-import java.time.format.DateTimeParseException;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Comparator;
+
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
@@ -13,7 +14,12 @@ import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
-import javafx.scene.control.*;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.paint.Color;
 import javafx.util.Duration;
 import model.Course;
@@ -154,6 +160,14 @@ public class ScheduleController extends MainPageController {
             }
             updateStatus();
         }));
+    }
+
+    @FXML
+    private void showNavigation(javafx.event.ActionEvent event) throws java.io.IOException {
+        javafx.scene.Parent mainView = javafx.fxml.FXMLLoader.load(getClass().getResource("/MainView.fxml"));
+        javafx.scene.Scene scene = ((javafx.scene.Node) event.getSource()).getScene();
+        scene.setRoot(mainView);
+        ((javafx.stage.Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Navigation");
     }
 
     @FXML

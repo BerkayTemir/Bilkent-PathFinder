@@ -16,7 +16,7 @@
             <children>
                 <Label style="-fx-text-fill: #172B4D; -fx-font-size: 19px; -fx-font-weight: bold;" text="Bilkent PathFinder" />
                 <Region HBox.hgrow="ALWAYS" />
-                <Label fx:id="routeSummaryLabel" style="-fx-text-fill: #1E3A8A; -fx-font-size: 13px; -fx-font-weight: bold; -fx-background-color: #EFF6FF; -fx-padding: 6 12 6 12; -fx-background-radius: 6;" text="Haritada bir noktaya tıklayın veya rota arayın" />
+                <Label fx:id="routeSummaryLabel" style="-fx-text-fill: #1E3A8A; -fx-font-size: 13px; -fx-font-weight: bold; -fx-background-color: #EFF6FF; -fx-padding: 6 12 6 12; -fx-background-radius: 6;" text="Loading campus map..." />
             </children>
         </HBox>
     </top>
@@ -24,9 +24,9 @@
     <left>
         <VBox prefWidth="165.0" spacing="8.0" style="-fx-background-color: white; -fx-padding: 12; -fx-border-color: transparent #DCE4EE transparent transparent;">
             <children>
-                <Button fx:id="navigationButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showNavigation" style="-fx-background-color: #3B6FC4; -fx-text-fill: #FFFFFF; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Navigation" />
+                <Button fx:id="navigationButton" alignment="CENTER_LEFT" maxWidth="Infinity" style="-fx-background-color: #3B6FC4; -fx-text-fill: #FFFFFF; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Navigation" />
 
-                <Button fx:id="favoritePlacesButton" alignment="CENTER_LEFT" maxWidth="Infinity" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Favorite places" />
+                <Button fx:id="favoritePlacesButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showFavoritePlaces" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Favorite places" />
 
                 <Button fx:id="scheduleButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showSchedule" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Schedule" />
 
@@ -48,22 +48,24 @@
     <center>
         <VBox spacing="10.0" style="-fx-padding: 14;">
             <children>
-                <!-- Rota Arama ve Hızlı Bulucu Çubuğu -->
-                <HBox alignment="CENTER_LEFT" spacing="8.0" style="-fx-background-color: white; -fx-padding: 10; -fx-background-radius: 10; -fx-border-color: #DCE4EE; -fx-border-radius: 10;">
+                <HBox alignment="CENTER_LEFT" spacing="8.0" style="-fx-background-color: white; -fx-padding: 10 14 10 14; -fx-background-radius: 10; -fx-border-color: #DCE4EE; -fx-border-radius: 10;">
                     <children>
-                        <ComboBox fx:id="startComboBox" prefWidth="200.0" promptText="Başlangıç noktası..." />
-                        <ComboBox fx:id="targetComboBox" prefWidth="200.0" promptText="Hedef seçin..." />
-                        <Button onAction="#handleCalculateRoute" style="-fx-background-color: #1E3A8A; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 14 6 14;" text="Rota Çiz" />
+                        <ComboBox fx:id="startComboBox" prefWidth="185.0" promptText="Start location..." />
+                        <Button onAction="#handleSwapLocations" style="-fx-background-color: #F1F5F9; -fx-text-fill: #1E3A8A; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 10 6 10; -fx-border-color: #CBD5E1; -fx-border-radius: 6;" text="⇄" />
+                        <ComboBox fx:id="targetComboBox" prefWidth="185.0" promptText="Destination..." />
+                        <Button onAction="#handleCalculateRoute" style="-fx-background-color: #1E3A8A; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 14 6 14;" text="Find Route" />
+                        <Button onAction="#handleSaveTargetAsFavorite" style="-fx-background-color: #EFF6FF; -fx-text-fill: #1E3A8A; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="★ Favorite" />
+
                         <Region HBox.hgrow="ALWAYS" />
-                        <Button onAction="#handleNearestCafe" style="-fx-background-color: #FEF3C7; -fx-text-fill: #92400E; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="En Yakın Kafe" />
-                        <Button onAction="#handleNearestBuilding" style="-fx-background-color: #DBEAFE; -fx-text-fill: #1E40AF; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="En Yakın Bina" />
-                        <Button onAction="#handleNearestDorm" style="-fx-background-color: #D1FAE5; -fx-text-fill: #065F46; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="En Yakın Yurt" />
-                        <Button onAction="#handleNearestRing" style="-fx-background-color: #CFFAFE; -fx-text-fill: #155E75; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="En Yakın Ring" />
+
+                        <Button onAction="#handleNearestCafe" style="-fx-background-color: #FEF3C7; -fx-text-fill: #92400E; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="Nearest Cafe" />
+                        <Button onAction="#handleNearestBuilding" style="-fx-background-color: #EFF6FF; -fx-text-fill: #1E3A8A; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="Nearest Building" />
+                        <Button onAction="#handleNearestDorm" style="-fx-background-color: #ECFDF5; -fx-text-fill: #065F46; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="Nearest Dorm" />
+                        <Button onAction="#handleNearestRing" style="-fx-background-color: #F3E8FF; -fx-text-fill: #6B21A8; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 10 6 10;" text="Nearest Ring" />
                     </children>
                 </HBox>
 
-                <!-- Harita Alanı -->
-                <StackPane fx:id="mapContainer" style="-fx-background-color: white; -fx-background-radius: 10; -fx-border-color: #DCE4EE; -fx-border-radius: 10;" VBox.vgrow="ALWAYS" />
+                <StackPane fx:id="mapContainer" style="-fx-background-color: #E2E8F0; -fx-background-radius: 10; -fx-border-color: #DCE4EE; -fx-border-radius: 10;" VBox.vgrow="ALWAYS" />
             </children>
         </VBox>
     </center>
