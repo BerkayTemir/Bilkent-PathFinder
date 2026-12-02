@@ -14,7 +14,7 @@ public class AuthService {
     private static final String API_KEY =
         "sb_publishable_MtcqMD-ssEG-Bp13vm-3EA_F98Gr54h";
 
-    private final HttpClient client = HttpClient.newHttpClient();
+    private final HttpClient client = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(8)).build();
 
     public int testConnection() throws Exception {
 
@@ -24,7 +24,7 @@ public class AuthService {
             );
         }
 
-        HttpRequest request = HttpRequest.newBuilder()
+        HttpRequest request = HttpRequest.newBuilder().timeout(java.time.Duration.ofSeconds(15))
             .uri(URI.create(URL + "/auth/v1/health"))
             .header("apikey", API_KEY)
             .GET()
@@ -62,7 +62,7 @@ public class AuthService {
             escapeJson(lastName)
         );
 
-    HttpRequest request = HttpRequest.newBuilder()
+    HttpRequest request = HttpRequest.newBuilder().timeout(java.time.Duration.ofSeconds(15))
         .uri(URI.create(URL + "/auth/v1/signup"))
         .header("apikey", API_KEY)
         .header("Content-Type", "application/json")
@@ -100,6 +100,7 @@ public class AuthService {
 
     public void clearSession() {
         accessToken = null;
+        LocalUserStorage.clearUser();
     }
 
     public boolean login(String username, String password) throws Exception {
@@ -118,7 +119,7 @@ public class AuthService {
                 escapeJson(password)
             );
 
-        HttpRequest request = HttpRequest.newBuilder()
+        HttpRequest request = HttpRequest.newBuilder().timeout(java.time.Duration.ofSeconds(15))
             .uri(URI.create(URL + "/functions/v1/username-login"))
             .header("apikey", API_KEY)
             .header("Content-Type", "application/json")
@@ -143,7 +144,15 @@ public class AuthService {
             throw new IllegalStateException("Login response is missing an access token.");
         }
 
-        accessToken = tokenMatcher.group(1);
+        String token = tokenMatcher.group(1);
+        String[] parts = token.split("\\.");
+        if (parts.length != 3) throw new IllegalStateException("Invalid access token.");
+        String claims = new String(java.util.Base64.getUrlDecoder().decode(parts[1]),
+                java.nio.charset.StandardCharsets.UTF_8);
+        String userId = com.google.gson.JsonParser.parseString(claims)
+                .getAsJsonObject().get("sub").getAsString();
+        LocalUserStorage.selectUser(userId);
+        accessToken = token;
         return true;
     }
 }

@@ -31,9 +31,8 @@ import javafx.util.Duration;
 import model.Course;
 import service.CourseService;
 import service.ScheduleCalculator;
-import service.ScheduleRouteService;
 
-public class ScheduleController extends MainPageController {
+public class ScheduleController extends PageController {
     // No static list: every new page loads only the signed-in account's courses.
     private final ObservableList<Course> courses = FXCollections.observableArrayList();
     private CourseService service;
@@ -85,7 +84,7 @@ public class ScheduleController extends MainPageController {
                 Label nameLbl = new Label(course.getName());
                 nameLbl.setStyle("-fx-font-weight: bold; -fx-font-size: 13px; -fx-text-fill: #172B4D;");
 
-                String timeText = (course.getStartTime() != null) ? course.getStartTime().toString() : "";
+                String timeText = course.getStartTime() + " - " + course.getEndTime();
                 String locText = (course.getLocation() != null && !course.getLocation().isBlank())
                         ? course.getLocation()
                         : "No classroom";
@@ -100,10 +99,11 @@ public class ScheduleController extends MainPageController {
                 Button routeBtn = new Button("Route →");
                 routeBtn.setStyle("-fx-background-color: #1E3A8A; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-background-radius: 6; -fx-padding: 5 11 5 11;");
                 routeBtn.setOnAction(e -> {
-                    ScheduleRouteService.setPendingCourse(course);
+                    courseListView.getScene().getProperties().put(Course.class, course);
                     try {
                         openNavigationView();
                     } catch (IOException ex) {
+                        courseListView.getScene().getProperties().remove(Course.class);
                         syncLabel.setText("Could not open map view.");
                     }
                 });
@@ -119,10 +119,7 @@ public class ScheduleController extends MainPageController {
     }
 
     private void openNavigationView() throws IOException {
-        Parent mainView = FXMLLoader.load(getClass().getResource("/MainView.fxml"));
-        Scene scene = courseListView.getScene();
-        scene.setRoot(mainView);
-        ((javafx.stage.Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Navigation");
+        openPage(courseListView, "/MainView.fxml", "Navigation");
     }
 
     private void start(Scene scene) {
@@ -224,13 +221,6 @@ public class ScheduleController extends MainPageController {
         }));
     }
 
-    @FXML
-    private void showNavigation(javafx.event.ActionEvent event) throws java.io.IOException {
-        javafx.scene.Parent mainView = javafx.fxml.FXMLLoader.load(getClass().getResource("/MainView.fxml"));
-        javafx.scene.Scene scene = ((javafx.scene.Node) event.getSource()).getScene();
-        scene.setRoot(mainView);
-        ((javafx.stage.Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Navigation");
-    }
 
     @FXML
     private void removeCourse() {

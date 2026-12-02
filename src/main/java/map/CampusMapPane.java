@@ -311,7 +311,7 @@ public class CampusMapPane extends Pane {
             double[] p1 = latLonToScreen(from.getLat(), from.getLon());
             for (Edge edge : entry.getValue()) {
                 Location to = edge.getTo();
-                if (to.getType() != LocationType.PATH_NODE || from.getId() > to.getId()) {
+                if (edge.getKind() != Edge.Kind.MAPPED || to.getType() != LocationType.PATH_NODE || from.getId() > to.getId()) {
                     continue;
                 }
                 double[] p2 = latLonToScreen(to.getLat(), to.getLon());
@@ -332,7 +332,14 @@ public class CampusMapPane extends Pane {
                 totalMeters += calculator.realDistance(a, b);
                 double[] p1 = latLonToScreen(a.getLat(), a.getLon());
                 double[] p2 = latLonToScreen(b.getLat(), b.getLon());
+                Edge edge = graph == null ? null : graph.getEdge(a, b);
+                gc.save();
+                if (edge == null || edge.getKind() != Edge.Kind.MAPPED) {
+                    gc.setStroke(Color.web("#B45309"));
+                    gc.setLineDashes(7, 5);
+                }
                 gc.strokeLine(p1[0], p1[1], p2[0], p2[1]);
+                gc.restore();
             }
 
             Location start = activeRoute.get(0);
@@ -344,7 +351,10 @@ public class CampusMapPane extends Pane {
             Location midLoc = activeRoute.get(activeRoute.size() / 2);
             double[] midPx = latLonToScreen(midLoc.getLat(), midLoc.getLon());
             int minutes = Math.max(1, (int) Math.round(totalMeters / 75.0));
-            String distText = formatDistance(totalMeters) + " • ~" + minutes + " min";
+            boolean hasGap = graph != null && graph.countSegments(activeRoute, Edge.Kind.ESTIMATED_GAP) > 0;
+            boolean hasAccess = graph != null && graph.countSegments(activeRoute, Edge.Kind.POI_ACCESS) > 0;
+            String distText = (hasGap ? "Unverified: ~" : hasAccess ? "~" : "")
+                    + formatDistance(totalMeters) + " • ~" + minutes + " min";
             drawDistanceBadge(gc, midPx[0], midPx[1] - 18, distText);
             return;
         }

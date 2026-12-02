@@ -64,6 +64,9 @@ public final class FriendRequestService {
     }
 
     public CompletableFuture<Boolean> usernameExists(String username) {
+        if (username.isBlank() || username.length() > 128 || username.chars().anyMatch(Character::isISOControl)) {
+            return CompletableFuture.completedFuture(false);
+        }
         String token = accessToken.get();
         if (token == null || token.isBlank()) {
             return CompletableFuture.failedFuture(

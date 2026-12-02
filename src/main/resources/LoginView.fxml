@@ -11,7 +11,7 @@
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 
-<StackPane prefHeight="800.0" prefWidth="1280.0" style="-fx-background-color: #0B1120;" xmlns="http://javafx.com/javafx/26" xmlns:fx="http://javafx.com/fxml/1" fx:controller="controller.LoginController">
+<StackPane prefHeight="800.0" prefWidth="1280.0" style="-fx-background-color: #0B1120;" xmlns="http://javafx.com/javafx/25.0.2" xmlns:fx="http://javafx.com/fxml/1" fx:controller="controller.LoginController">
 
     <VBox alignment="CENTER_LEFT" maxHeight="685.0" maxWidth="600.0" minHeight="800.0" minWidth="1280.0" prefHeight="685.0" prefWidth="991.0" spacing="17" style="-fx-background-color: #19253B;                  -fx-background-radius: 20;" StackPane.alignment="CENTER">
 

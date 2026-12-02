@@ -26,6 +26,9 @@ public class LogoutController {
         }
         currentScene.getProperties().remove(CourseService.class);
         currentScene.getProperties().remove(FriendRequestService.class);
+        currentScene.getProperties().remove(model.Course.class);
+        currentScene.getProperties().remove(service.FavoritePlaceService.class);
+        service.LocalUserStorage.clearUser();
         currentScene.setRoot(loginView);
         stage.setTitle("Bilkent Pathfinder - Login");
         

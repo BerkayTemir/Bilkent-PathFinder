@@ -24,13 +24,13 @@
     <left>
         <VBox prefWidth="165.0" spacing="8.0" style="-fx-background-color: white; -fx-padding: 12; -fx-border-color: transparent #DCE4EE transparent transparent;">
             <children>
-                <Button fx:id="navigationButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showNavigation" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Navigation" />
+                <Button onAction="#showNavigation" fx:id="navigationButton" alignment="CENTER_LEFT" maxWidth="Infinity" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Navigation" />
 
-                <Button fx:id="favoritePlacesButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showFavoritePlaces" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Favorite places" />
+                <Button onAction="#showFavoritePlaces" fx:id="favoritePlacesButton" alignment="CENTER_LEFT" maxWidth="Infinity" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Favorite places" />
 
-                <Button fx:id="scheduleButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showSchedule" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Schedule" />
+                <Button onAction="#showSchedule" fx:id="scheduleButton" alignment="CENTER_LEFT" maxWidth="Infinity" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Schedule" />
 
-                <Button fx:id="friendsButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showFriends" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;">
+                <Button onAction="#showFriends" fx:id="friendsButton" alignment="CENTER_LEFT" maxWidth="Infinity" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;">
                     <graphic>
                         <HBox alignment="CENTER_LEFT" spacing="5">
                             <Label style="-fx-text-fill: #334155;" text="Friends" />

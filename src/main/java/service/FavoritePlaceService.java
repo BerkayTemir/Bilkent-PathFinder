@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -17,22 +16,29 @@ import model.FavoritePlace;
 
 public class FavoritePlaceService {
 
-    private static final Path STORAGE_PATH = Paths.get("favorite_places.json");
+    private final Path storagePath = LocalUserStorage.file("favorite_places.json");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static Long pendingTargetLocationId = null;
 
     public List<FavoritePlace> getAllFavorites() {
-        if (!Files.exists(STORAGE_PATH)) {
+        try {
+            return readFavorites();
+        } catch (IOException e) {
+            System.err.println("Could not read local favorites: " + e.getMessage());
+            return new ArrayList<>();
+        }
+    }
+
+    private List<FavoritePlace> readFavorites() throws IOException {
+        if (!Files.exists(storagePath)) {
             return new ArrayList<>();
         }
         try {
-            String json = Files.readString(STORAGE_PATH);
+            String json = Files.readString(storagePath);
             Type listType = new TypeToken<ArrayList<FavoritePlace>>() {}.getType();
             List<FavoritePlace> loaded = GSON.fromJson(json, listType);
             return (loaded != null) ? loaded : new ArrayList<>();
-        } catch (IOException e) {
-            System.out.println("Could not read favorite_places.json: " + e.getMessage());
-            return new ArrayList<>();
+        } catch (com.google.gson.JsonParseException e) {
+            throw new IOException("Invalid favorites file", e);
         }
     }
 
@@ -40,11 +46,11 @@ public class FavoritePlaceService {
         return getAllFavorites().stream().anyMatch(f -> f.getLocationId() == locationId);
     }
 
-    public void addFavorite(Location location, String customNote) {
+    public void addFavorite(Location location, String customNote) throws IOException {
         if (location == null) {
             return;
         }
-        List<FavoritePlace> list = getAllFavorites();
+        List<FavoritePlace> list = readFavorites();
         list.removeIf(f -> f.getLocationId() == location.getId());
 
         String note = (customNote == null) ? "" : customNote.trim();
@@ -59,28 +65,16 @@ public class FavoritePlaceService {
         saveAll(list);
     }
 
-    public void removeFavorite(long locationId) {
-        List<FavoritePlace> list = getAllFavorites();
+    public void removeFavorite(long locationId) throws IOException {
+        List<FavoritePlace> list = readFavorites();
         if (list.removeIf(f -> f.getLocationId() == locationId)) {
             saveAll(list);
         }
     }
 
-    private void saveAll(List<FavoritePlace> list) {
-        try {
-            Files.writeString(STORAGE_PATH, GSON.toJson(list));
-        } catch (IOException e) {
-            System.out.println("Could not save favorite_places.json: " + e.getMessage());
-        }
+    private void saveAll(List<FavoritePlace> list) throws IOException {
+        Files.createDirectories(storagePath.getParent());
+        Files.writeString(storagePath, GSON.toJson(list));
     }
 
-    public static void setPendingTargetLocationId(Long locationId) {
-        pendingTargetLocationId = locationId;
-    }
-
-    public static Long consumePendingTargetLocationId() {
-        Long id = pendingTargetLocationId;
-        pendingTargetLocationId = null;
-        return id;
-    }
 }
