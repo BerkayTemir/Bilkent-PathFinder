@@ -63,14 +63,14 @@ public class ScheduleRouteService {
             String name = loc.getName().toLowerCase(tr).trim();
             int matchScore = 0;
 
-            // 1. Tam isim eşleşmesi (ör. "EE Binası" veya "Main Library")
+            // 1. check if the name matches the query exactly or contains it as a substring
             if (name.equals(query)) {
                 matchScore += 120;
             } else if (query.length() >= 4 && name.contains(query)) {
                 matchScore += 80;
             }
 
-            // 2. Bina kodu eşleşmesi (ör. "EE-01" -> "EE Binası", "B-204" -> "B Binası")
+            // 2. check if the building code is present in the name (e.g., "EE", "EA", "B", etc.)
             if (tokenPattern != null && tokenPattern.matcher(name).find()) {
                 matchScore += 70;
                 if (name.equals(lowerCode)
@@ -81,7 +81,7 @@ public class ScheduleRouteService {
                 }
             }
 
-            // 3. Bilkent fakülte / bina anahtar kelimesi eşleşmesi
+            // 3. bilkent faculty / department keywords (e.g., "elektrik", "mühendislik", "güzel sanatlar", etc.)
             if (keywords != null) {
                 for (String kw : keywords) {
                     if (name.contains(kw)) {
@@ -95,7 +95,7 @@ public class ScheduleRouteService {
                 continue;
             }
 
-            // 4. Akademik bina ve kütüphanelere öncelik ver; durak, kafe, SİA ve yurtları ele
+            // 4. academic building or library vs. other types of locations
             if (loc.getType() == LocationType.ACADEMIC_BUILDING || loc.getType() == LocationType.LIBRARY) {
                 matchScore += 100;
             } else if (loc.getType() == LocationType.OTHER) {
