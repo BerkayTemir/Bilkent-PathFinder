@@ -72,7 +72,7 @@ public class LoginController {
         // TODO: Open a screen that asks for the user's email.
         messageLabel.setText("Please enter your email to reset your password.");
     }
-
+    
     @FXML
     private void handleCreateAccount() {
 
