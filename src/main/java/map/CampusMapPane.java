@@ -158,29 +158,26 @@ public class CampusMapPane extends Pane {
         });
 
         setOnMouseClicked(e -> {
-            if (dragged || graph == null) {
+            if (!e.isStillSincePress() || graph == null) {
                 return;
             }
-            if (e.getButton() == javafx.scene.input.MouseButton.SECONDARY) {
-                Location clickedStart = findNearestPoiAt(e.getX(), e.getY(), 45.0);
-                if (clickedStart != null) {
-                    startLocation = clickedStart;
-                    draw();
-                    if (onStartLocationSelected != null) {
-                        onStartLocationSelected.accept(clickedStart);
-                    }
-                }
+            Location clicked = findNearestPoiAt(e.getX(), e.getY(), 25.0);
+            if (clicked == null) {
                 return;
             }
 
-            Location clicked = findNearestPoiAt(e.getX(), e.getY(), 16.0);
-            if (clicked != null) {
+            if (e.getButton() == javafx.scene.input.MouseButton.SECONDARY || e.isShiftDown()) {
+                startLocation = clicked;
+                if (onStartLocationSelected != null) {
+                    onStartLocationSelected.accept(clicked);
+                }
+            } else {
                 selectedLocation = clicked;
-                draw();
                 if (onLocationSelected != null) {
                     onLocationSelected.accept(clicked);
                 }
             }
+            draw();
         });
 
         setOnScroll(e -> {

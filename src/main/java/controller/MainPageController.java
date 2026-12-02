@@ -22,8 +22,8 @@ import javafx.util.Duration;
 import map.Calculator;
 import map.CampusGraph;
 import map.CampusMapPane;
-import map.Location;
 import map.Edge;
+import map.Location;
 import map.LocationType;
 import map.MapDataLoader;
 import model.Course;
@@ -127,6 +127,11 @@ public class MainPageController extends PageController {
             }
         });
 
+        mapPane.setOnStartLocationSelected(loc -> {
+            startComboBox.setValue(loc);
+            routeSummaryLabel.setText("📍 Start: " + loc.getName());
+        });
+
         cardTitleLabel = new Label("Route Distance");
         cardTitleLabel.setStyle("-fx-text-fill: #172B4D; -fx-font-size: 13px; -fx-font-weight: bold;");
 
@@ -171,9 +176,25 @@ public class MainPageController extends PageController {
         VBox zoomControls = new VBox(6, zoomInBtn, zoomOutBtn, resetBtn);
         zoomControls.setMaxSize(VBox.USE_PREF_SIZE, VBox.USE_PREF_SIZE);
         StackPane.setAlignment(zoomControls, Pos.BOTTOM_RIGHT);
-        StackPane.setMargin(zoomControls, new Insets(0, 16, 16, 0));
+        StackPane.setMargin(zoomControls, new Insets(0, 16, 56, 0));
 
         mapContainer.getChildren().addAll(mapPane, distanceInfoCard, zoomControls);
+
+        Label mapHintLabel = new Label("Left-click: Destination  •  Right-click: Start");
+        mapHintLabel.setStyle(
+                "-fx-background-color: rgba(255, 255, 255, 0.92);" +
+                "-fx-text-fill: #334155;" +
+                "-fx-font-size: 11.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-padding: 6 12 6 12;" +
+                "-fx-background-radius: 8;" +
+                "-fx-border-color: #CBD5E1;" +
+                "-fx-border-radius: 8;"
+        );
+        mapHintLabel.setMouseTransparent(true);
+        StackPane.setAlignment(mapHintLabel, javafx.geometry.Pos.BOTTOM_RIGHT);
+        StackPane.setMargin(mapHintLabel, new javafx.geometry.Insets(0, 14, 14, 0));
+        mapContainer.getChildren().add(mapHintLabel);
     }
 
     private VBox createMetricColumn(String title, Label valueLabel) {
