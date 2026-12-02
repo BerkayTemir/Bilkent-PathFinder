@@ -9,10 +9,8 @@ import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
-import javafx.fxml.FXMLLoader;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -20,12 +18,12 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.stage.Stage;
 import javafx.util.Duration;
 import map.Calculator;
 import map.CampusGraph;
 import map.CampusMapPane;
 import map.Location;
+import map.Edge;
 import map.LocationType;
 import map.MapDataLoader;
 import model.Course;
@@ -35,7 +33,7 @@ import service.FriendRequestService;
 import service.ScheduleCalculator;
 import service.ScheduleRouteService;
 
-public class MainPageController {
+public class MainPageController extends PageController {
 
     @FXML private Button navigationButton;
     @FXML private Button favoritePlacesButton;
@@ -48,7 +46,7 @@ public class MainPageController {
     @FXML private ComboBox<Location> targetComboBox;
     @FXML private Label routeSummaryLabel;
     @FXML private javafx.scene.control.Menu favoritesStartMenu;
-    public static final java.nio.file.Path MY_LOCATION_PATH = java.nio.file.Paths.get("my_location.txt");
+    private final java.nio.file.Path myLocationPath = service.LocalUserStorage.file("my_location.txt");
 
     private CampusMapPane mapPane;
     private CampusGraph campusGraph;
@@ -115,6 +113,7 @@ public class MainPageController {
             routeSummaryLabel.setText("Start and destination cannot be the same.");
         } else {
             distanceInfoCard.setVisible(false);
+            mapPane.setActiveRoute(null);
         }
     }
 
@@ -144,7 +143,7 @@ public class MainPageController {
         stepsValueLabel.setStyle("-fx-text-fill: #475569; -fx-font-size: 13px; -fx-font-weight: bold;");
 
         HBox metricsRow = new HBox(16,
-                createMetricColumn("Walking", walkingDistanceValueLabel),
+                createMetricColumn("Est. walk", walkingDistanceValueLabel),
                 createMetricColumn("Direct", directDistanceValueLabel),
                 createMetricColumn("Est. Time", durationValueLabel),
                 createMetricColumn("Est. Steps", stepsValueLabel)
@@ -188,6 +187,11 @@ public class MainPageController {
             MapDataLoader loader = new MapDataLoader();
             return loader.loadBilkentMap();
         }).thenAccept(graph -> Platform.runLater(() -> {
+            if (mapContainer.getScene() == null) return;
+            if (graph.getLocations().isEmpty()) {
+                routeSummaryLabel.setText("Map could not be loaded. Reopen Navigation to retry.");
+                return;
+            }
             this.campusGraph = graph;
             mapPane.setGraph(graph);
 
@@ -210,13 +214,13 @@ public class MainPageController {
                     ? "Map ready • Start: " + initialStart.getName()
                     : "Map ready (" + pois.size() + " locations loaded)");
 
-            Course pendingCourse = ScheduleRouteService.consumePendingCourse();
+            Course pendingCourse = (Course) mapContainer.getScene().getProperties().remove(Course.class);
             if (pendingCourse != null) {
                 routeToCourse(pendingCourse, null);
                 return;
             }
 
-            Long pendingTargetId = FavoritePlaceService.consumePendingTargetLocationId();
+            Long pendingTargetId = (Long) mapContainer.getScene().getProperties().remove(FavoritePlaceService.class);
             if (pendingTargetId != null) {
                 Location favTarget = graph.getLocation(pendingTargetId);
                 if (favTarget != null) {
@@ -239,6 +243,7 @@ public class MainPageController {
 
         routeSummaryLabel.setText("Checking your schedule...");
         courseService.loadCourses().whenComplete((courses, error) -> Platform.runLater(() -> {
+            if (mapContainer.getScene() != scene) return;
             if (error != null || courses == null) {
                 routeSummaryLabel.setText("Could not load schedule. Open Schedule tab to refresh.");
                 return;
@@ -319,8 +324,12 @@ public class MainPageController {
             routeSummaryLabel.setText("Select a destination first to save as favorite.");
             return;
         }
-        favoriteService.addFavorite(target, "");
-        routeSummaryLabel.setText("★ " + target.getName() + " saved to favorites!");
+        try {
+            favoriteService.addFavorite(target, "");
+            routeSummaryLabel.setText("★ " + target.getName() + " saved to favorites!");
+        } catch (IOException e) {
+            routeSummaryLabel.setText("Could not save favorite.");
+        }
     }
 
     @FXML
@@ -402,13 +411,26 @@ public class MainPageController {
         int steps = (int) Math.round(totalMeters / 0.75);
         String walkFormatted = formatDistance(totalMeters);
 
-        walkingDistanceValueLabel.setText(walkFormatted);
+        int gaps = campusGraph.countSegments(path, Edge.Kind.ESTIMATED_GAP);
+        int access = campusGraph.countSegments(path, Edge.Kind.POI_ACCESS);
+        walkingDistanceValueLabel.setText((gaps > 0 || access > 0 ? "~" : "") + walkFormatted);
+        if (gaps > 0) {
+            cardTitleLabel.setText("Unverified route • check dashed links on site");
+        } else if (access > 0) {
+            cardTitleLabel.setText(start.getName() + " → " + target.getName() + " (estimated access)");
+        }
         durationValueLabel.setText("~" + minutes + " min");
         stepsValueLabel.setText("~" + steps);
 
         mapPane.setActiveRoute(path);
-        routeSummaryLabel.setText(String.format("%s → %s | Walking: %s (~%d min) • Direct: %s",
-                start.getName(), target.getName(), walkFormatted, minutes, directFormatted));
+        String summary = String.format("%s → %s | Est. walk: %s (~%d min) • Direct: %s",
+                start.getName(), target.getName(), walkFormatted, minutes, directFormatted);
+        if (gaps > 0) {
+            summary = "UNVERIFIED ROUTE (" + gaps + " road gaps) • Check dashed links on site | " + summary;
+        } else if (access > 0) {
+            summary += " • Dashed access approximate";
+        }
+        routeSummaryLabel.setText(summary);
     }
 
     private String formatDistance(double meters) {
@@ -416,38 +438,6 @@ public class MainPageController {
             return String.format("%.2f km", meters / 1000.0);
         }
         return String.format("%.0f m", meters);
-    }
-
-    @FXML
-    protected void showFavoritePlaces() throws IOException {
-        Parent favView = FXMLLoader.load(getClass().getResource("/FavoritePlacesView.fxml"));
-        var scene = favoritePlacesButton.getScene();
-        scene.setRoot(favView);
-        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Favorite Places");
-    }
-
-    @FXML
-    protected void showSchedule() throws IOException {
-        Parent scheduleView = FXMLLoader.load(getClass().getResource("/ScheduleView.fxml"));
-        var scene = scheduleButton.getScene();
-        scene.setRoot(scheduleView);
-        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Schedule");
-    }
-
-    @FXML
-    protected void showFriends() throws IOException {
-        Parent friendsView = FXMLLoader.load(getClass().getResource("/FriendsPageView.fxml"));
-        var scene = friendsButton.getScene();
-        scene.setRoot(friendsView);
-        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Friends");
-    }
-
-    @FXML
-    protected void showProfile() throws IOException {
-        Parent profileView = FXMLLoader.load(getClass().getResource("/ProfileView.fxml"));
-        var scene = navigationButton.getScene();
-        scene.setRoot(profileView);
-        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Profile");
     }
 
     private void refreshFriendRequestBadge() {
@@ -484,7 +474,8 @@ public class MainPageController {
             return;
         }
         try {
-            java.nio.file.Files.writeString(MY_LOCATION_PATH, String.valueOf(current.getId()));
+            java.nio.file.Files.createDirectories(myLocationPath.getParent());
+            java.nio.file.Files.writeString(myLocationPath, String.valueOf(current.getId()));
             routeSummaryLabel.setText("📍 Saved '" + current.getName() + "' as your default start location.");
         } catch (IOException e) {
             routeSummaryLabel.setText("Could not save default location.");
@@ -534,8 +525,8 @@ public class MainPageController {
 
     private Location loadSavedDefaultLocation(CampusGraph graph) {
         try {
-            if (java.nio.file.Files.exists(MY_LOCATION_PATH)) {
-                long id = Long.parseLong(java.nio.file.Files.readString(MY_LOCATION_PATH).trim());
+            if (java.nio.file.Files.exists(myLocationPath)) {
+                long id = Long.parseLong(java.nio.file.Files.readString(myLocationPath).trim());
                 return graph.getLocation(id);
             }
         } catch (Exception ignored) {

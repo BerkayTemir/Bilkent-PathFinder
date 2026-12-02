@@ -11,9 +11,7 @@ import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
-import javafx.fxml.FXMLLoader;
 import javafx.geometry.Pos;
-import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -23,7 +21,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.stage.Stage;
 import javafx.util.Duration;
 import map.Location;
 import map.MapDataLoader;
@@ -31,7 +28,7 @@ import model.FavoritePlace;
 import service.FavoritePlaceService;
 import service.FriendRequestService;
 
-public class FavoritePlacesController {
+public class FavoritePlacesController extends PageController {
 
     @FXML private Button navigationButton;
     @FXML private Button favoritePlacesButton;
@@ -108,7 +105,12 @@ public class FavoritePlacesController {
             statusLabel.setText("Please select a location from the list first.");
             return;
         }
-        favoriteService.addFavorite(selected, noteField.getText());
+        try {
+            favoriteService.addFavorite(selected, noteField.getText());
+        } catch (IOException e) {
+            statusLabel.setText("Could not save favorite.");
+            return;
+        }
         noteField.clear();
         statusLabel.setText("★ " + selected.getName() + " added to favorites.");
         renderFavoritesList();
@@ -160,10 +162,11 @@ public class FavoritePlacesController {
         Button routeBtn = new Button("Show Route on Map");
         routeBtn.setStyle("-fx-background-color: #3B6FC4; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 12 6 12;");
         routeBtn.setOnAction(e -> {
-            FavoritePlaceService.setPendingTargetLocationId(fav.getLocationId());
+            navigationButton.getScene().getProperties().put(FavoritePlaceService.class, fav.getLocationId());
             try {
-                showNavigation();
+                openPage(navigationButton, "/MainView.fxml", "Navigation");
             } catch (IOException ex) {
+                navigationButton.getScene().getProperties().remove(FavoritePlaceService.class);
                 statusLabel.setText("Could not open map view.");
             }
         });
@@ -171,7 +174,12 @@ public class FavoritePlacesController {
         Button deleteBtn = new Button("Remove");
         deleteBtn.setStyle("-fx-background-color: #FEE2E2; -fx-text-fill: #B91C1C; -fx-background-radius: 6; -fx-padding: 6 12 6 12;");
         deleteBtn.setOnAction(e -> {
-            favoriteService.removeFavorite(fav.getLocationId());
+            try {
+                favoriteService.removeFavorite(fav.getLocationId());
+            } catch (IOException ex) {
+                statusLabel.setText("Could not remove favorite.");
+                return;
+            }
             statusLabel.setText(fav.getName() + " removed from favorites.");
             renderFavoritesList();
         });
@@ -193,38 +201,6 @@ public class FavoritePlacesController {
             case "SMOKING_AREA" -> "Smoking Area";
             default -> "Campus Point";
         };
-    }
-
-    @FXML
-    protected void showNavigation() throws IOException {
-        Parent mainView = FXMLLoader.load(getClass().getResource("/MainView.fxml"));
-        var scene = navigationButton.getScene();
-        scene.setRoot(mainView);
-        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Navigation");
-    }
-
-    @FXML
-    protected void showSchedule() throws IOException {
-        Parent scheduleView = FXMLLoader.load(getClass().getResource("/ScheduleView.fxml"));
-        var scene = scheduleButton.getScene();
-        scene.setRoot(scheduleView);
-        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Schedule");
-    }
-
-    @FXML
-    protected void showFriends() throws IOException {
-        Parent friendsView = FXMLLoader.load(getClass().getResource("/FriendsPageView.fxml"));
-        var scene = friendsButton.getScene();
-        scene.setRoot(friendsView);
-        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Friends");
-    }
-
-    @FXML
-    protected void showProfile() throws IOException {
-        Parent profileView = FXMLLoader.load(getClass().getResource("/ProfileView.fxml"));
-        var scene = navigationButton.getScene();
-        scene.setRoot(profileView);
-        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Profile");
     }
 
     private void refreshFriendRequestBadge() {

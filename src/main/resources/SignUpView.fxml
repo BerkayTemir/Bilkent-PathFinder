@@ -10,7 +10,7 @@
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 
-<StackPane prefHeight="800.0" prefWidth="1280.0" style="-fx-background-color: #0B1120;" stylesheets="@signup.css" xmlns="http://javafx.com/javafx/26" xmlns:fx="http://javafx.com/fxml/1" fx:controller="controller.SignUpController">
+<StackPane prefHeight="800.0" prefWidth="1280.0" style="-fx-background-color: #0B1120;" stylesheets="@signup.css" xmlns="http://javafx.com/javafx/25.0.2" xmlns:fx="http://javafx.com/fxml/1" fx:controller="controller.SignUpController">
 
     <VBox alignment="CENTER_LEFT" maxHeight="758.0" maxWidth="1280.0" prefHeight="758.0" prefWidth="874.0" spacing="14" style="-fx-background-color: #172338;                  -fx-background-radius: 18;                  -fx-padding: 35;" StackPane.alignment="CENTER">
 

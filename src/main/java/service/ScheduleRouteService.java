@@ -9,11 +9,9 @@ import java.util.regex.Pattern;
 import map.CampusGraph;
 import map.Location;
 import map.LocationType;
-import model.Course;
 
 public class ScheduleRouteService {
 
-    private static Course pendingCourse = null;
 
     private static final Map<String, List<String>> BUILDING_KEYWORDS = Map.ofEntries(
             Map.entry("EE", List.of("ee", "elektrik", "electrical")),
@@ -42,15 +40,6 @@ public class ScheduleRouteService {
             Map.entry("LIB", List.of("kütüphane", "library"))
     );
 
-    public static void setPendingCourse(Course course) {
-        pendingCourse = course;
-    }
-
-    public static Course consumePendingCourse() {
-        Course course = pendingCourse;
-        pendingCourse = null;
-        return course;
-    }
 
     public static Location resolveBuildingLocation(CampusGraph graph, String rawClassroom) {
         if (graph == null || rawClassroom == null || rawClassroom.isBlank()) {

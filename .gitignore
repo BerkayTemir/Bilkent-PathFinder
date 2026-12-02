@@ -5,4 +5,5 @@ bin/
 map_tiles/
 favorite_places.json
 .vscode/
-.DS_Storemy_location.txt
+.DS_Store
+my_location.txt

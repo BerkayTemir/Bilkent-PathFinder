@@ -12,14 +12,11 @@ import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
-import javafx.fxml.FXMLLoader;
-import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
-import javafx.stage.Stage;
 import javafx.util.Duration;
 import map.CampusGraph;
 import map.Location;
@@ -28,7 +25,7 @@ import service.CourseService;
 import service.FavoritePlaceService;
 import service.FriendRequestService;
 
-public class ProfileController {
+public class ProfileController extends PageController {
 
     @FXML private Button navigationButton;
     @FXML private Button favoritePlacesButton;
@@ -44,6 +41,7 @@ public class ProfileController {
     @FXML private TextField locationFilterField;
     @FXML private ComboBox<Location> defaultLocationComboBox;
 
+    private final java.nio.file.Path myLocationPath = service.LocalUserStorage.file("my_location.txt");
     private final FavoritePlaceService favoriteService = new FavoritePlaceService();
     private CampusGraph campusGraph;
     private List<Location> allLocations = new ArrayList<>();
@@ -129,7 +127,8 @@ public class ProfileController {
             return;
         }
         try {
-            Files.writeString(MainPageController.MY_LOCATION_PATH, String.valueOf(selected.getId()));
+            Files.createDirectories(myLocationPath.getParent());
+            Files.writeString(myLocationPath, String.valueOf(selected.getId()));
             currentDefaultLabel.setText(selected.getName());
             statusLabel.setText("📍 Default start location saved: " + selected.getName());
         } catch (IOException e) {
@@ -144,14 +143,19 @@ public class ProfileController {
             statusLabel.setText("Please select a campus location first.");
             return;
         }
-        Files.writeString(MainPageController.MY_LOCATION_PATH, String.valueOf(selected.getId()));
-        showNavigation();
+        try {
+            Files.createDirectories(myLocationPath.getParent());
+            Files.writeString(myLocationPath, String.valueOf(selected.getId()));
+            openPage(navigationButton, "/MainView.fxml", "Navigation");
+        } catch (IOException e) {
+            statusLabel.setText("Could not save location or open map.");
+        }
     }
 
     @FXML
     protected void handleClearDefaultLocation() {
         try {
-            Files.deleteIfExists(MainPageController.MY_LOCATION_PATH);
+            Files.deleteIfExists(myLocationPath);
             currentDefaultLabel.setText("Not set yet");
             defaultLocationComboBox.setValue(null);
             statusLabel.setText("Default start location cleared.");
@@ -162,45 +166,13 @@ public class ProfileController {
 
     private Location readSavedLocation(CampusGraph graph) {
         try {
-            if (Files.exists(MainPageController.MY_LOCATION_PATH)) {
-                long id = Long.parseLong(Files.readString(MainPageController.MY_LOCATION_PATH).trim());
+            if (Files.exists(myLocationPath)) {
+                long id = Long.parseLong(Files.readString(myLocationPath).trim());
                 return graph.getLocation(id);
             }
         } catch (Exception ignored) {
         }
         return null;
-    }
-
-    @FXML
-    protected void showNavigation() throws IOException {
-        Parent mainView = FXMLLoader.load(getClass().getResource("/MainView.fxml"));
-        var scene = navigationButton.getScene();
-        scene.setRoot(mainView);
-        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Navigation");
-    }
-
-    @FXML
-    protected void showFavoritePlaces() throws IOException {
-        Parent favView = FXMLLoader.load(getClass().getResource("/FavoritePlacesView.fxml"));
-        var scene = favoritePlacesButton.getScene();
-        scene.setRoot(favView);
-        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Favorite Places");
-    }
-
-    @FXML
-    protected void showSchedule() throws IOException {
-        Parent scheduleView = FXMLLoader.load(getClass().getResource("/ScheduleView.fxml"));
-        var scene = scheduleButton.getScene();
-        scene.setRoot(scheduleView);
-        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Schedule");
-    }
-
-    @FXML
-    protected void showFriends() throws IOException {
-        Parent friendsView = FXMLLoader.load(getClass().getResource("/FriendsPageView.fxml"));
-        var scene = friendsButton.getScene();
-        scene.setRoot(friendsView);
-        ((Stage) scene.getWindow()).setTitle("Bilkent Pathfinder - Friends");
     }
 
     private void refreshFriendRequestBadge() {

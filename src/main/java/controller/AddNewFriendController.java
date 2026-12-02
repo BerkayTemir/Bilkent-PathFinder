@@ -4,8 +4,6 @@ import java.io.IOException;
 
 import javafx.application.Platform;
 import javafx.fxml.FXML;
-import javafx.fxml.FXMLLoader;
-import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -13,7 +11,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import service.FriendRequestService;
 
-public class AddNewFriendController {
+public class AddNewFriendController extends PageController {
 
     @FXML private TextField usernameField;
     @FXML private Button sendButton;
@@ -22,15 +20,25 @@ public class AddNewFriendController {
     @FXML private HBox foundUserCard;
     @FXML private Label foundUserLabel;
 
-    private Parent friendsView;
     private String selectedUsername;
+    private boolean sending;
+    private int searchVersion;
 
-    public void setFriendsView(Parent friendsView) {
-        this.friendsView = friendsView;
+    @FXML
+    private void initialize() {
+        usernameField.textProperty().addListener((obs, old, value) -> {
+            searchVersion++;
+            selectedUsername = null;
+            sendButton.setDisable(true);
+            foundUserCard.setVisible(false);
+            foundUserCard.setManaged(false);
+        });
     }
+
 
     @FXML
     private void sendRequest() {
+        if (sending) return;
         String username = selectedUsername;
 
         if (username == null || !username.equals(usernameField.getText().strip())) {
@@ -48,16 +56,17 @@ public class AddNewFriendController {
             return;
         }
 
+        sending = true;
         sendButton.setDisable(true);
         showMessage("Sending request...", true);
 
         service.send(username).whenComplete((result, error) -> Platform.runLater(() -> {
-            sendButton.setDisable(false);
-
             if (sendButton.getScene() != scene) {
                 return;
             }
 
+            sending = false;
+            sendButton.setDisable(!username.equals(selectedUsername));
             if (error != null) {
                 showMessage("Could not send the request. Try again.", false);
                 return;
@@ -66,6 +75,10 @@ public class AddNewFriendController {
             switch (result) {
                 case SENT -> {
                     usernameField.clear();
+                    selectedUsername = null;
+                    sendButton.setDisable(true);
+                    foundUserCard.setVisible(false);
+                    foundUserCard.setManaged(false);
                     showMessage("Friend request sent.", true);
                 }
                 case NOT_FOUND -> showMessage("User not found.", false);
@@ -78,15 +91,10 @@ public class AddNewFriendController {
     }
 
     @FXML
-    private void backToFriends() {
-        sendButton.getScene().setRoot(friendsView);
+    private void backToFriends() throws IOException {
+        openPage(sendButton, "/FriendsPageView.fxml", "Friends");
     }
 
-    @FXML
-    private void showNavigation() throws IOException {
-        Parent mainView = FXMLLoader.load(getClass().getResource("/MainView.fxml"));
-        sendButton.getScene().setRoot(mainView);
-    }
 
     private void showMessage(String text, boolean positive) {
         messageLabel.setText(text);
@@ -97,6 +105,7 @@ public class AddNewFriendController {
 
     @FXML
     private void searchUser() {
+        if (sending) return;
 
         foundUserCard.setVisible(false);
         foundUserCard.setManaged(false);
@@ -118,11 +127,12 @@ public class AddNewFriendController {
             return;
         }
 
+        int version = ++searchVersion;
         showMessage("Searching...", true);
 
         service.usernameExists(username).whenComplete((found, error) ->
                 Platform.runLater(() -> {
-                    if (usernameField.getScene() != scene
+                    if (version != searchVersion || sending || usernameField.getScene() != scene
                             || !username.equals(usernameField.getText().strip())) {
                         return;
                     }

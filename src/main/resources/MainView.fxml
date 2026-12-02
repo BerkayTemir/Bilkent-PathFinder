@@ -19,7 +19,7 @@
             <children>
                 <Label style="-fx-text-fill: #172B4D; -fx-font-size: 19px; -fx-font-weight: bold;" text="Bilkent PathFinder" />
                 <Region HBox.hgrow="ALWAYS" />
-                <Label fx:id="routeSummaryLabel" style="-fx-text-fill: #1E3A8A; -fx-font-size: 13px; -fx-font-weight: bold; -fx-background-color: #EFF6FF; -fx-padding: 6 12 6 12; -fx-background-radius: 6;" text="Loading campus map..." />
+                <Label fx:id="routeSummaryLabel" wrapText="true" maxWidth="800.0" style="-fx-text-fill: #1E3A8A; -fx-font-size: 13px; -fx-font-weight: bold; -fx-background-color: #EFF6FF; -fx-padding: 6 12 6 12; -fx-background-radius: 6;" text="Loading campus map..." />
             </children>
         </HBox>
     </top>
@@ -29,11 +29,11 @@
             <children>
                 <Button fx:id="navigationButton" alignment="CENTER_LEFT" maxWidth="Infinity" style="-fx-background-color: #3B6FC4; -fx-text-fill: #FFFFFF; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Navigation" />
 
-                <Button fx:id="favoritePlacesButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showFavoritePlaces" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Favorite places" />
+                <Button onAction="#showFavoritePlaces" fx:id="favoritePlacesButton" alignment="CENTER_LEFT" maxWidth="Infinity" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Favorite places" />
 
-                <Button fx:id="scheduleButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showSchedule" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Schedule" />
+                <Button onAction="#showSchedule" fx:id="scheduleButton" alignment="CENTER_LEFT" maxWidth="Infinity" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Schedule" />
 
-                <Button fx:id="friendsButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showFriends" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;">
+                <Button onAction="#showFriends" fx:id="friendsButton" alignment="CENTER_LEFT" maxWidth="Infinity" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;">
                     <graphic>
                         <HBox alignment="CENTER_LEFT" spacing="5">
                             <Label style="-fx-text-fill: #334155;" text="Friends" />
@@ -42,7 +42,7 @@
                         </HBox>
                     </graphic>
                 </Button>
-                <Button fx:id="profileButton" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showProfile" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Profile" />
+                <Button onAction="#showProfile" fx:id="profileButton" alignment="CENTER_LEFT" maxWidth="Infinity" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10 8 10;" text="Profile" />
                 <Region VBox.vgrow="ALWAYS" />
                 <fx:include source="LogoutButton.fxml" />
             </children>

@@ -22,18 +22,17 @@
     </top>
 
     <left>
-        <VBox prefWidth="140" spacing="8"
+        <VBox prefWidth="165.0" spacing="8.0"
               style="-fx-background-color: white; -fx-padding: 12; -fx-border-color: transparent #DCE4EE transparent transparent;">
-            <Button text="Navigation" alignment="CENTER_LEFT" maxWidth="Infinity"
-                    onAction="#showNavigation"
+            <Button onAction="#showNavigation" text="Navigation" alignment="CENTER_LEFT" maxWidth="Infinity"
                     style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10;" />
-            <Button text="Favorite places" alignment="CENTER_LEFT" maxWidth="Infinity"
+            <Button onAction="#showFavoritePlaces" text="Favorite places" alignment="CENTER_LEFT" maxWidth="Infinity"
                     style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10;" />
-            <Button text="Schedule" alignment="CENTER_LEFT" maxWidth="Infinity"
+            <Button onAction="#showSchedule" text="Schedule" alignment="CENTER_LEFT" maxWidth="Infinity"
                     style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10;" />
-            <Button text="Friends" alignment="CENTER_LEFT" maxWidth="Infinity"
-                    onAction="#backToFriends"
+            <Button onAction="#backToFriends" text="Friends" alignment="CENTER_LEFT" maxWidth="Infinity"
                     style="-fx-background-color: #3B6FC4; -fx-text-fill: white; -fx-background-radius: 6; -fx-padding: 8 10;" />
+                    <Button text="Profile" alignment="CENTER_LEFT" maxWidth="Infinity" onAction="#showProfile" style="-fx-background-color: #F1F5F9; -fx-text-fill: #334155; -fx-background-radius: 6; -fx-padding: 8 10;" />
                     <Region VBox.vgrow="ALWAYS" />
                     <fx:include source="LogoutButton.fxml" />
         </VBox>

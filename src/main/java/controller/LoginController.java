@@ -60,7 +60,8 @@ public class LoginController {
             stage.setHeight(Math.max(stage.getHeight(), 650));
 
         } catch (Exception e) {
-            messageLabel.setText("An error occurred!");
+            authService.clearSession();
+            messageLabel.setText("An error occurred! Check your connection and try again.");
             e.printStackTrace();
         }
     }
